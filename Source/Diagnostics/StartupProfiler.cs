@@ -50,7 +50,7 @@ namespace RimWorldLoadingOptimizer
         {
             try
             {
-                harmony.Patch(AccessTools.Method(typeof(RuntimeHelpers), nameof(RuntimeHelpers.RunClassConstructor), new[] { typeof(RuntimeTypeHandle) }),
+                harmony.InstallPatch(AccessTools.Method(typeof(RuntimeHelpers), nameof(RuntimeHelpers.RunClassConstructor), new[] { typeof(RuntimeTypeHandle) }),
                     prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(CtorStart)),
                     finalizer: new HarmonyMethod(typeof(StartupProfiler), nameof(CtorEnd)));
             }
@@ -63,13 +63,13 @@ namespace RimWorldLoadingOptimizer
                 var updateWrapper = AccessTools.Method(typeof(Harmony).Assembly.GetType("HarmonyLib.PatchFunctions"), "UpdateWrapper");
                 if (updateWrapper != null)
                 {
-                    harmony.Patch(updateWrapper, prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(PatchStart)), finalizer: new HarmonyMethod(typeof(StartupProfiler), nameof(PatchEnd)));
+                    harmony.InstallPatch(updateWrapper, prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(PatchStart)), finalizer: new HarmonyMethod(typeof(StartupProfiler), nameof(PatchEnd)));
                 }
-                harmony.Patch(AccessTools.Method(typeof(DeepProfiler), nameof(DeepProfiler.Start)), prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(OnStart)));
-                harmony.Patch(AccessTools.Method(typeof(DeepProfiler), nameof(DeepProfiler.End)), prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(OnEnd)));
+                harmony.InstallPatch(AccessTools.Method(typeof(DeepProfiler), nameof(DeepProfiler.Start)), prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(OnStart)));
+                harmony.InstallPatch(AccessTools.Method(typeof(DeepProfiler), nameof(DeepProfiler.End)), prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(OnEnd)));
                 MainMenu.Then(OnMainMenu);
-                harmony.Patch(AccessTools.Method(typeof(Root_Entry), nameof(Root_Entry.Update)), prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(FrameStart)), finalizer: new HarmonyMethod(typeof(StartupProfiler), nameof(FrameEnd)));
-                harmony.Patch(AccessTools.Method(typeof(LongEventHandler), nameof(LongEventHandler.QueueLongEvent), new[] { typeof(Action), typeof(string), typeof(bool), typeof(Action<Exception>), typeof(bool), typeof(bool), typeof(Action) }), prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(WrapLongEvent)));
+                harmony.InstallPatch(AccessTools.Method(typeof(Root_Entry), nameof(Root_Entry.Update)), prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(FrameStart)), finalizer: new HarmonyMethod(typeof(StartupProfiler), nameof(FrameEnd)));
+                harmony.InstallPatch(AccessTools.Method(typeof(LongEventHandler), nameof(LongEventHandler.QueueLongEvent), new[] { typeof(Action), typeof(string), typeof(bool), typeof(Action<Exception>), typeof(bool), typeof(bool), typeof(Action) }), prefix: new HarmonyMethod(typeof(StartupProfiler), nameof(WrapLongEvent)));
             }
         }
 

@@ -31,7 +31,7 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(getter, prefix: new HarmonyMethod(typeof(SiblingCursor), nameof(Prefix)) { priority = Priority.Last },
+            harmony.InstallPatch(getter, prefix: new HarmonyMethod(typeof(SiblingCursor), nameof(Prefix)) { priority = Priority.Last },
                 postfix: new HarmonyMethod(typeof(SiblingCursor), nameof(Postfix)) { priority = Priority.First });
             MainMenu.UnpatchAfterStartup(getter);
             MainMenu.Then(() => cursor = null);
@@ -40,6 +40,22 @@ namespace RimWorldLoadingOptimizer
 
         public static bool Prefix(XmlLinkedNode __instance, ref XmlNode __result)
         {
+            if (!bypass && PatchJournal.TryPrevious(__instance, out var known) && !check.IsOff)
+            {
+                Interlocked.Increment(ref hits);
+                var above = __instance.ParentNode;
+                if (DevSwitches.Verify && Walk(__instance, above) != known)
+                {
+                    mismatches.Report($"under <{above.Name}>");
+                    return true;
+                }
+                if (check.IsChecking && !Same(__instance, known, above))
+                {
+                    return true;
+                }
+                __result = known;
+                return false;
+            }
             var start = cursor;
             if (bypass || check.IsOff || start == null || start == __instance)
             {

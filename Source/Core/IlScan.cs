@@ -15,7 +15,7 @@ namespace RimWorldLoadingOptimizer
         internal static readonly OpCode[] TwoByte = new OpCode[256];
         internal static readonly bool[] OneKnown = new bool[256];
         internal static readonly bool[] TwoKnown = new bool[256];
-        private static readonly Dictionary<(Module, int), object> resolved = new Dictionary<(Module, int), object>();
+        private static Dictionary<(Module, int), object> resolved = new Dictionary<(Module, int), object>();
         private static readonly object gate = new object();
         private static int scans, positives, fallbacks;
         private static readonly MismatchLog mismatches = new MismatchLog("IL scan");
@@ -37,6 +37,14 @@ namespace RimWorldLoadingOptimizer
                     TwoByte[value & 0xFF] = op;
                     TwoKnown[value & 0xFF] = true;
                 }
+            }
+        }
+
+        public static void Release()
+        {
+            lock (gate)
+            {
+                resolved = new Dictionary<(Module, int), object>();
             }
         }
 

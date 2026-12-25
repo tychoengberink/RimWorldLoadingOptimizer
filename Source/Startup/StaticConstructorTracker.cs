@@ -21,7 +21,7 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             installed = true;
-            harmony.Patch(AccessTools.Method(typeof(RuntimeHelpers), nameof(RuntimeHelpers.RunClassConstructor), new[] { typeof(RuntimeTypeHandle) }),
+            harmony.InstallPatch(AccessTools.Method(typeof(RuntimeHelpers), nameof(RuntimeHelpers.RunClassConstructor), new[] { typeof(RuntimeTypeHandle) }),
                 prefix: new HarmonyMethod(typeof(StaticConstructorTracker), nameof(Start)),
                 finalizer: new HarmonyMethod(typeof(StaticConstructorTracker), nameof(End)));
         }

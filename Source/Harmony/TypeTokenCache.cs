@@ -24,7 +24,9 @@ namespace RimWorldLoadingOptimizer
         private static readonly MismatchLog mismatches = new MismatchLog(Feature);
         private static SelfCheck check;
         private static bool methodsOn;
-        private static long hits, misses, again, methodHits, methodMisses, made, used, listed, spent, methodSpent, aheadTicks;
+        private static Action startAhead;
+        private static long hits, misses, again, methodHits, methodMisses, made, used, listed, spent, methodSpent, aheadTicks, nameTicks;
+        private static int named;
         [ThreadStatic] private static bool ahead;
         [ThreadStatic] private static long started;
         [ThreadStatic] private static long methodStarted;
@@ -56,60 +58,35 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(target, prefix: new HarmonyMethod(typeof(TypeTokenCache), nameof(Prefix)), postfix: new HarmonyMethod(typeof(TypeTokenCache), nameof(Postfix)));
+            harmony.InstallPatch(target, prefix: new HarmonyMethod(typeof(TypeTokenCache), nameof(Prefix)), postfix: new HarmonyMethod(typeof(TypeTokenCache), nameof(Postfix)));
             StartupPhaseFixes.Reports.Add(Stats);
             if (!methodsOn)
             {
                 RLOLog.Detail($"{Feature}: the runtime's GetMethodToken no longer exists in this form. Method tokens are not remembered and nothing is made ahead; type tokens are remembered as before.");
                 return;
             }
-            harmony.Patch(methodTarget, prefix: new HarmonyMethod(typeof(TypeTokenCache), nameof(MethodPrefix)), postfix: new HarmonyMethod(typeof(TypeTokenCache), nameof(MethodPostfix)));
+            harmony.InstallPatch(methodTarget, prefix: new HarmonyMethod(typeof(TypeTokenCache), nameof(MethodPrefix)), postfix: new HarmonyMethod(typeof(TypeTokenCache), nameof(MethodPostfix)));
             var makeType = (Func<Module, Type, int>)Delegate.CreateDelegate(typeof(Func<Module, Type, int>), typeFor);
             var makeMethod = (Func<Module, MethodBase, int>)Delegate.CreateDelegate(typeof(Func<Module, MethodBase, int>), methodFor);
-            new Thread(() => Ahead(makeType, makeMethod)) { IsBackground = true, Name = "RLO Harmony tokens" }.Start();
+            startAhead = () => new Thread(() => Ahead(makeType, makeMethod)) { IsBackground = true, Name = "RLO Harmony tokens" }.Start();
+            harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ApplyPatches)), prefix: new HarmonyMethod(typeof(TypeTokenCache), nameof(StartAhead)));
+            new Thread(() => NameAssemblies(makeMethod)) { IsBackground = true, Name = "RLO assembly references" }.Start();
             MainMenu.Then(Save);
         }
+
+        public static void StartAhead() => Interlocked.Exchange(ref startAhead, null)?.Invoke();
 
         private static void Ahead(Func<Module, Type, int> makeType, Func<Module, MethodBase, int> makeMethod)
         {
             var start = Stopwatch.GetTimestamp();
             try
             {
-                if (!File.Exists(ListPath))
-                {
-                    return;
-                }
                 ahead = true;
-                var byName = new Dictionary<string, Module>(StringComparer.Ordinal);
-                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-                {
-                    if (assembly.IsDynamic || assembly.IsCollectible)
-                    {
-                        continue;
-                    }
-                    var name = assembly.GetName().Name;
-                    byName[name] = byName.ContainsKey(name) ? null : assembly.ManifestModule;
-                }
-                var versions = new Dictionary<Module, string>();
-                foreach (var line in File.ReadLines(ListPath))
+                foreach (var (into, from, token) in Listed())
                 {
                     if (check.IsOff)
                     {
                         return;
-                    }
-                    var parts = line.Split('\t');
-                    if (parts.Length != 4 || !byName.TryGetValue(parts[0], out var into) || into == null || !byName.TryGetValue(parts[1], out var from) || from == null
-                        || !int.TryParse(parts[3], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var token))
-                    {
-                        continue;
-                    }
-                    if (!versions.TryGetValue(from, out var version))
-                    {
-                        versions[from] = version = from.ModuleVersionId.ToString("N");
-                    }
-                    if (version != parts[2])
-                    {
-                        continue;
                     }
                     Interlocked.Increment(ref listed);
                     try
@@ -138,12 +115,78 @@ namespace RimWorldLoadingOptimizer
             }
         }
 
+        private static void NameAssemblies(Func<Module, MethodBase, int> makeMethod)
+        {
+            var start = Stopwatch.GetTimestamp();
+            try
+            {
+                ahead = true;
+                var game = typeof(LoadedModManager).Module;
+                var uses = Listed().Where(e => e.into == game).GroupBy(e => e.from.Assembly).ToDictionary(g => g.Key, g => g.Count());
+                var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && !a.IsCollectible).GroupBy(a => a.GetName().Name).Where(g => g.Count() == 1).Select(g => g.First())
+                    .Where(a => a != game.Assembly).OrderByDescending(a => uses.GetValueOrDefault(a));
+                makeMethod(game, AssemblyReferences.MethodNaming(assemblies, out named));
+            }
+            catch (Exception e)
+            {
+                RLOLog.Detail($"{Feature}: could not name the mods' assemblies in the game's metadata ahead ({e.GetType().Name}: {e.Message}). Harmony's tokens take longer to make; nothing is broken.");
+            }
+            finally
+            {
+                nameTicks = Stopwatch.GetTimestamp() - start;
+            }
+        }
+
+        private static IEnumerable<(Module into, Module from, int token)> Listed()
+        {
+            if (!File.Exists(ListPath))
+            {
+                yield break;
+            }
+            var byName = new Dictionary<string, Module>(StringComparer.Ordinal);
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (assembly.IsDynamic || assembly.IsCollectible)
+                {
+                    continue;
+                }
+                var name = assembly.GetName().Name;
+                byName[name] = byName.ContainsKey(name) ? null : assembly.ManifestModule;
+            }
+            var versions = new Dictionary<Module, string>();
+            foreach (var line in File.ReadLines(ListPath))
+            {
+                var parts = line.Split('\t');
+                if (parts.Length != 4 || !byName.TryGetValue(parts[0], out var into) || into == null || !byName.TryGetValue(parts[1], out var from) || from == null
+                    || !int.TryParse(parts[3], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var token))
+                {
+                    continue;
+                }
+                if (!versions.TryGetValue(from, out var version))
+                {
+                    versions[from] = version = from.ModuleVersionId.ToString("N");
+                }
+                if (version == parts[2])
+                {
+                    yield return (into, from, token);
+                }
+            }
+        }
+
         private static void Save()
         {
             (Module into, Module from, int token)[] entries;
             lock (tokens)
             {
                 entries = asked.ToArray();
+                asked.Clear();
+                asked.TrimExcess();
+                waiting.Clear();
+                waiting.TrimExcess();
+                methods.Clear();
+                methods.TrimExcess();
+                tokens.Clear();
+                tokens.TrimExcess();
             }
             System.Threading.Tasks.Task.Run(() =>
             {
@@ -347,7 +390,7 @@ namespace RimWorldLoadingOptimizer
         {
             lock (tokens)
             {
-                return $"{Feature}: {hits} type tokens and {methodHits} method tokens answered from the cache; the runtime made {misses} type tokens ({StartupPhaseFixes.Seconds(spent):F2} s) and {methodMisses} method tokens ({StartupPhaseFixes.Seconds(methodSpent):F2} s, their class's type token included) when Harmony asked; {made} tokens made ahead on a worker thread from the {Interlocked.Read(ref listed)} entries of the last start's list ({StartupPhaseFixes.Seconds(Interlocked.Read(ref aheadTicks)):F2} s), {used} of them asked for so far; while checking, the runtime made a second token for the same type or method {again} times, {mismatches}";
+                return $"{Feature}: {hits} type tokens and {methodHits} method tokens answered from the cache; the runtime made {misses} type tokens ({StartupPhaseFixes.Seconds(spent):F2} s) and {methodMisses} method tokens ({StartupPhaseFixes.Seconds(methodSpent):F2} s, their class's type token included) when Harmony asked; {made} tokens made ahead on a worker thread from the {Interlocked.Read(ref listed)} entries of the last start's list ({StartupPhaseFixes.Seconds(Interlocked.Read(ref aheadTicks)):F2} s), {used} of them asked for so far; {named} assemblies named in the game's metadata first ({StartupPhaseFixes.Seconds(nameTicks):F2} s), which now holds {typeof(LoadedModManager).Assembly.GetReferencedAssemblies().Length} assembly references; while checking, the runtime made a second token for the same type or method {again} times, {mismatches}";
             }
         }
     }

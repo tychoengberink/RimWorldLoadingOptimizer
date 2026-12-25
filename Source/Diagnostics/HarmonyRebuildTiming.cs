@@ -16,9 +16,11 @@ namespace RimWorldLoadingOptimizer
     public static class HarmonyRebuildTiming
     {
         private const string Feature = "Harmony rebuild timing";
-        private const int Wrapper = 0, Create = 1, Copy = 2, Fast = 3, Slow = 4, Scan = 5, Load = 6, Detour = 7;
-        private static readonly long[] ticks = new long[8];
-        private static readonly long[] calls = new long[8];
+        private const int Wrapper = 0, Create = 1, Copy = 2, Fast = 3, Slow = 4, Scan = 5, Load = 6, Detour = 7, Body = 8, Replace = 9, Compile = 10, Variants = 11;
+        private static readonly long[] ticks = new long[12];
+        private static readonly long[] calls = new long[12];
+        private static readonly long[] jits = new long[12];
+        private static bool split;
         private static long wrapperJit, detourJit, references;
         private static readonly Dictionary<MethodBase, int> rebuilds = new Dictionary<MethodBase, int>();
         private static readonly Dictionary<string, int> referenced = new Dictionary<string, int>();
@@ -55,16 +57,61 @@ namespace RimWorldLoadingOptimizer
             }
             HarmonyMethod H(string name) => new HarmonyMethod(typeof(HarmonyRebuildTiming), name);
             active = true;
-            harmony.Patch(update, prefix: H(nameof(WrapperStart)), postfix: H(nameof(WrapperEnd)));
-            harmony.Patch(create, prefix: H(nameof(Start)), postfix: H(nameof(CreateEnd)));
-            harmony.Patch(copy, prefix: H(nameof(Start)), postfix: H(nameof(CopyEnd)));
-            harmony.Patch(generate, prefix: H(nameof(GenerateStart)), postfix: H(nameof(GenerateEnd)));
-            harmony.Patch(slow, prefix: H(nameof(SlowStart)));
-            harmony.Patch(scan, prefix: H(nameof(Start)), postfix: H(nameof(ScanEnd)));
-            harmony.Patch(load, prefix: H(nameof(Start)), postfix: H(nameof(LoadEnd)));
-            harmony.Patch(detour, prefix: H(nameof(DetourStart)), postfix: H(nameof(DetourEnd)));
+            harmony.InstallPatch(update, prefix: H(nameof(WrapperStart)), postfix: H(nameof(WrapperEnd)));
+            harmony.InstallPatch(create, prefix: H(nameof(Start)), postfix: H(nameof(CreateEnd)));
+            harmony.InstallPatch(copy, prefix: H(nameof(Start)), postfix: H(nameof(CopyEnd)));
+            harmony.InstallPatch(generate, prefix: H(nameof(GenerateStart)), postfix: H(nameof(GenerateEnd)));
+            harmony.InstallPatch(slow, prefix: H(nameof(SlowStart)));
+            harmony.InstallPatch(scan, prefix: H(nameof(Start)), postfix: H(nameof(ScanEnd)));
+            harmony.InstallPatch(load, prefix: H(nameof(Start)), postfix: H(nameof(LoadEnd)));
+            harmony.InstallPatch(detour, prefix: H(nameof(DetourStart)), postfix: H(nameof(DetourEnd)));
+            InstallSplit(harmony, T("HarmonyLib.MethodBodyGenerator"));
             MainMenu.Then(Report);
         }
+
+        private static void InstallSplit(Harmony harmony, Type generator)
+        {
+            if (!DevSwitches.Profile)
+            {
+                return;
+            }
+            var runtime = AccessTools.TypeByName("HarmonyMod.RuntimeILPatching");
+            var updater = typeof(object).Assembly.GetType("WaylithClr.MethodBodyUpdater");
+            var parts = new (MethodInfo method, string end)[]
+            {
+                (generator == null ? null : AccessTools.Method(generator, "GenerateBody"), nameof(BodyEnd)),
+                (runtime == null ? null : AccessTools.Method(runtime, "Rebuild"), nameof(ReplaceEnd)),
+                (updater == null ? null : AccessTools.Method(updater, "PrepareMethodBody", new[] { typeof(MethodBase) }), nameof(CompileEnd)),
+                (runtime == null ? null : AccessTools.Method(runtime, "PrepareVariants"), nameof(VariantsEnd)),
+            };
+            if (parts.Any(p => p.method == null))
+            {
+                RLOLog.Detail($"{Feature}: the parts of an installation are not timed; Harmony or the runtime has another shape");
+                return;
+            }
+            foreach (var (method, end) in parts)
+            {
+                harmony.InstallPatch(method, prefix: new HarmonyMethod(typeof(HarmonyRebuildTiming), nameof(DetourStart)), postfix: new HarmonyMethod(typeof(HarmonyRebuildTiming), end));
+            }
+            split = true;
+        }
+
+        private static void AddPart(int stage, (long time, long jit) started)
+        {
+            if (active)
+            {
+                Add(stage, started.time);
+                Interlocked.Add(ref jits[stage], JitTicks() - started.jit);
+            }
+        }
+
+        public static void BodyEnd((long time, long jit) __state) => AddPart(Body, __state);
+
+        public static void ReplaceEnd((long time, long jit) __state) => AddPart(Replace, __state);
+
+        public static void CompileEnd((long time, long jit) __state) => AddPart(Compile, __state);
+
+        public static void VariantsEnd((long time, long jit) __state) => AddPart(Variants, __state);
 
         private static long JitTicks() => JitInfo.GetCompilationTime(true).Ticks;
 
@@ -184,6 +231,11 @@ namespace RimWorldLoadingOptimizer
                     : $"Harmony patched methods at the main menu: {unique}; {perMethod.Count} rebuilt during startup, rebuilds per method mean {perMethod.Average(r => r.Value):F2}, max {perMethod[0].Value}; most rebuilt: {string.Join(", ", perMethod.Take(8).Select(r => $"{Name(r.Key)} {r.Value}"))}",
                 $"Harmony assembly path references: {(refs.Count == 0 ? "none" : string.Join(", ", refs.Select(r => $"{r.Key} {r.Value}")))}",
             };
+            if (split)
+            {
+                string Part(string name, int stage) => $"{name} {calls[stage]}x {S(stage):F2} s (JIT {J(jits[stage]):F2} s)";
+                lines.Add($"Harmony installation parts: {Part("writing bodies", Body)}, {Part("replacing", Replace)}, {Part("compiling", Compile)}, {Part("variants", Variants)}");
+            }
             RLOLog.Detail(string.Join("\n[RLO] ", lines));
         }
     }

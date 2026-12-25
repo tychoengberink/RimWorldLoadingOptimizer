@@ -41,7 +41,7 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             check = new SelfCheck("Lunar conflict check", code);
-            harmony.Patch(conflicts, transpiler: new HarmonyMethod(typeof(LunarConflicts), nameof(Transpiler)));
+            harmony.InstallPatch(conflicts, transpiler: new HarmonyMethod(typeof(LunarConflicts), nameof(Transpiler)));
             LateModSupport.Reports.Add(Stats);
         }
 

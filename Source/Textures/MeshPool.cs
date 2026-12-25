@@ -74,9 +74,9 @@ namespace RimWorldLoadingOptimizer
             allocatorOf = AccessTools.FieldRefAccess<MeshUploader, VmaAllocator>("allocator");
             renderFrameSerialOf = AccessTools.FieldRefAccess<MeshUploader, long>("renderFrameSerial");
             hostFallbackUntilFrameOf = AccessTools.FieldRefAccess<MeshUploader, long>("hostFallbackUntilFrame");
-            harmony.Patch(allocate, prefix: new HarmonyMethod(typeof(MeshPool), nameof(AllocatePrefix)) { priority = Priority.Last }, postfix: new HarmonyMethod(typeof(MeshPool), nameof(AllocatePostfix)));
-            harmony.Patch(free, prefix: new HarmonyMethod(typeof(MeshPool), nameof(FreePrefix)));
-            harmony.Patch(shutdown, postfix: new HarmonyMethod(typeof(MeshPool), nameof(ShutdownPostfix)));
+            harmony.InstallPatch(allocate, prefix: new HarmonyMethod(typeof(MeshPool), nameof(AllocatePrefix)) { priority = Priority.Last }, postfix: new HarmonyMethod(typeof(MeshPool), nameof(AllocatePostfix)));
+            harmony.InstallPatch(free, prefix: new HarmonyMethod(typeof(MeshPool), nameof(FreePrefix)));
+            harmony.InstallPatch(shutdown, postfix: new HarmonyMethod(typeof(MeshPool), nameof(ShutdownPostfix)));
             StartupPhaseFixes.Reports.Add(Stats);
             MainMenu.Then(() => menuAt = Stopwatch.GetTimestamp());
             MainMenu.Then(() => RLOLog.Detail(Stats()));

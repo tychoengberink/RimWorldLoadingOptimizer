@@ -295,12 +295,12 @@ namespace RimWorldLoadingOptimizer
 #if NATIVE_ASSETS
             InstallBundles();
 #endif
-            harmony.Patch(AccessTools.Method(typeof(ModContentPack), "ReloadContentInt"), postfix: new HarmonyMethod(typeof(FastContent), nameof(ForgetKeys)));
-            harmony.Patch(AccessTools.Method(typeof(ModContentPack), nameof(ModContentPack.ClearDestroy)), postfix: new HarmonyMethod(typeof(FastContent), nameof(ForgetKeys)));
+            harmony.InstallPatch(AccessTools.Method(typeof(ModContentPack), "ReloadContentInt"), postfix: new HarmonyMethod(typeof(FastContent), nameof(ForgetKeys)));
+            harmony.InstallPatch(AccessTools.Method(typeof(ModContentPack), nameof(ModContentPack.ClearDestroy)), postfix: new HarmonyMethod(typeof(FastContent), nameof(ForgetKeys)));
             redirectGet = textureLookup ? LookupGet : AccessTools.Method(typeof(FastContent), nameof(Get));
             if (textureLookup && LookupGet != null && OriginalGet != null)
             {
-                harmony.Patch(LookupGet, transpiler: new HarmonyMethod(typeof(FastContent), nameof(MissTranspiler)));
+                harmony.InstallPatch(LookupGet, transpiler: new HarmonyMethod(typeof(FastContent), nameof(MissTranspiler)));
                 Methods++;
             }
             var folderTranspiler = new HarmonyMethod(typeof(FastContent), nameof(FolderTranspiler));
@@ -372,7 +372,7 @@ namespace RimWorldLoadingOptimizer
                 }
                 try
                 {
-                    harmony.Patch(method, transpiler: transpiler);
+                    harmony.InstallPatch(method, transpiler: transpiler);
                     Methods++;
                 }
                 catch (Exception e)

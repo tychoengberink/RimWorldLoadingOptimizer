@@ -28,6 +28,8 @@ namespace RimWorldLoadingOptimizer
         private static long waitTicks;
         private static string previous;
 
+        internal static bool Postponed;
+
         [ThreadStatic] private static bool reading;
 
         private delegate bool OpenKeyed(string key, out ITextureCacheSource source);
@@ -57,8 +59,8 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             Open = (OpenKeyed)Delegate.CreateDelegate(typeof(OpenKeyed), open);
-            harmony.Patch(open, prefix: new HarmonyMethod(typeof(AtlasPagePrefetch), nameof(OpenPrefix)) { priority = Priority.Last }, postfix: new HarmonyMethod(typeof(AtlasPagePrefetch), nameof(OpenPostfix)));
-            harmony.Patch(bake, prefix: new HarmonyMethod(typeof(AtlasPagePrefetch), nameof(BakePrefix)) { priority = Priority.Low }, finalizer: new HarmonyMethod(typeof(AtlasPagePrefetch), nameof(BakeFinalizer)) { priority = Priority.High });
+            harmony.InstallPatch(open, prefix: new HarmonyMethod(typeof(AtlasPagePrefetch), nameof(OpenPrefix)) { priority = Priority.Last }, postfix: new HarmonyMethod(typeof(AtlasPagePrefetch), nameof(OpenPostfix)));
+            harmony.InstallPatch(bake, prefix: new HarmonyMethod(typeof(AtlasPagePrefetch), nameof(BakePrefix)) { priority = Priority.Low }, finalizer: new HarmonyMethod(typeof(AtlasPagePrefetch), nameof(BakeFinalizer)) { priority = Priority.High });
             MainMenu.UnpatchAfterStartup(open);
             MainMenu.UnpatchAfterStartup(bake);
             StartupPhaseFixes.Reports.Add(Stats);
@@ -66,7 +68,7 @@ namespace RimWorldLoadingOptimizer
 
         public static void BakePrefix()
         {
-            if (slots != null)
+            if (slots != null || Postponed)
             {
                 return;
             }
@@ -191,7 +193,9 @@ namespace RimWorldLoadingOptimizer
 
         public static void OpenPostfix(string key, bool __result, bool __runOriginal)
         {
-            if (reading || !__runOriginal || !__result || key == null)
+            // During a cold bake the game looks up a page before writing it. Remember
+            // that request too, so the very next launch can prefetch the rebuilt page.
+            if (reading || !__runOriginal || (!__result && slots == null) || key == null)
             {
                 return;
             }
@@ -204,6 +208,10 @@ namespace RimWorldLoadingOptimizer
         public static Exception BakeFinalizer(Exception __exception)
         {
             var all = slots;
+            if (Postponed)
+            {
+                return __exception;
+            }
             if (all != null)
             {
                 lock (all)

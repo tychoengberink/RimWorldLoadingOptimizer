@@ -37,13 +37,22 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(target, postfix: new HarmonyMethod(typeof(ShadowedUploads), nameof(Postfix)));
+            harmony.InstallPatch(target, postfix: new HarmonyMethod(typeof(ShadowedUploads), nameof(Postfix)));
             installed = true;
             StartupPhaseFixes.Reports.Add(Stats);
             if (DevSwitches.Verify)
             {
                 MainMenu.Then(VerifyKept);
             }
+        }
+
+        public static void Release()
+        {
+            destroyed.Clear();
+            destroyed.TrimExcess();
+            kept.Clear();
+            kept.TrimExcess();
+            winners = null;
         }
 
         public static void Note(Texture2D texture, bool wasDestroyed, long bytes)

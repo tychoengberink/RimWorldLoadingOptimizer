@@ -10,7 +10,7 @@ using Verse;
 
 namespace RimWorldLoadingOptimizer
 {
-    public static class EarlyContent
+    public static partial class EarlyContent
     {
         private const double FrameBudgetSeconds = 0.15;
 
@@ -88,9 +88,13 @@ namespace RimWorldLoadingOptimizer
                 var index = k;
                 list[first + k] = () => RunOne(index, false);
             }
-            harmony.Patch(loadModXml, prefix: new HarmonyMethod(typeof(EarlyContent), nameof(Ready)));
-            harmony.Patch(update, postfix: new HarmonyMethod(typeof(EarlyContent), nameof(UpdatePostfix)));
-            harmony.Patch(clear, prefix: new HarmonyMethod(typeof(EarlyContent), nameof(Stop)));
+#if RW17
+            PrepareForConstructors(harmony);
+            GuardTimers(harmony);
+#endif
+            harmony.InstallPatch(loadModXml, prefix: new HarmonyMethod(typeof(EarlyContent), nameof(Ready)));
+            harmony.InstallPatch(update, postfix: new HarmonyMethod(typeof(EarlyContent), nameof(UpdatePostfix)));
+            harmony.InstallPatch(clear, prefix: new HarmonyMethod(typeof(EarlyContent), nameof(Stop)));
             MainMenu.UnpatchAfterStartup(update);
             StartupPhaseFixes.Reports.Add(Stats);
             // Humanoid Alien Races counts each race's texture variants on the first rendered frame on which its own textures
@@ -100,7 +104,7 @@ namespace RimWorldLoadingOptimizer
             if (raceGraphics != null)
             {
                 RLOMod.Try("Humanoid Alien Races graphics after early content", true, () =>
-                    harmony.Patch(raceGraphics, prefix: new HarmonyMethod(typeof(EarlyContent), nameof(AllLoaded)) { priority = Priority.First }));
+                    harmony.InstallPatch(raceGraphics, prefix: new HarmonyMethod(typeof(EarlyContent), nameof(AllLoaded)) { priority = Priority.First }));
             }
         }
 
@@ -134,19 +138,34 @@ namespace RimWorldLoadingOptimizer
         {
             if (originals != null)
             {
+#if RW17
+                ConstructorsDone();
+#else
                 ready = true;
+#endif
             }
         }
 
         public static void UpdatePostfix()
         {
+#if RW17
+            if (!ready && startAfter == int.MaxValue || originals == null || !UnityData.IsInMainThread || PlayDataLoader.Loaded)
+            {
+                return;
+            }
+            lock (gate)
+            {
+                LoadAgain();
+            }
+#else
             if (!ready || originals == null || !UnityData.IsInMainThread || PlayDataLoader.Loaded)
             {
                 return;
             }
+#endif
             if (next >= originals.Length)
             {
-                if (!stopped)
+                if (ready && !stopped)
                 {
                     LoadAhead();
                 }
@@ -156,7 +175,11 @@ namespace RimWorldLoadingOptimizer
             {
                 var start = Stopwatch.GetTimestamp();
                 var budget = (long)(FrameBudgetSeconds * Stopwatch.Frequency);
+#if RW17
+                while (next < originals.Length && MayRun(next) && Stopwatch.GetTimestamp() - start < budget)
+#else
                 while (next < originals.Length && Stopwatch.GetTimestamp() - start < budget)
+#endif
                 {
                     RunOne(next++, true);
                 }
@@ -182,6 +205,9 @@ namespace RimWorldLoadingOptimizer
 
         private static void RunOne(int index, bool early)
         {
+#if RW17
+            LoadAgain();
+#endif
             if (Interlocked.Exchange(ref state[index], 1) != 0)
             {
                 return;
@@ -198,10 +224,18 @@ namespace RimWorldLoadingOptimizer
             {
                 originals[index]();
             }
+#if RW17
+            catch (Exception e) when (early)
+            {
+                ranEarly--;
+                RetryLater(index, e);
+            }
+#else
             catch (Exception e)
             {
                 RLOLog.Error("early content loading: " + e);
             }
+#endif
         }
 
         public static int Total => originals?.Length ?? 0;
@@ -214,6 +248,10 @@ namespace RimWorldLoadingOptimizer
             {
                 return "early content loading: off";
             }
+            var constructors = "";
+#if RW17
+            constructors = ConstructorStats();
+#endif
             int textures = 0, sounds = 0, strings = 0;
             foreach (var mod in LoadedModManager.RunningModsListForReading)
             {
@@ -221,7 +259,7 @@ namespace RimWorldLoadingOptimizer
                 sounds += mod.GetContentHolder<AudioClip>().contentList.Count;
                 strings += mod.GetContentHolder<string>().contentList.Count;
             }
-            return $"early content loading: {ranEarly} of {originals.Length} mods loaded while the XML was loading ({earlyTicks * 1.0 / Stopwatch.Frequency:F1} s on the main thread), {ranLate} after; content loaded: {textures} textures, {sounds} sounds, {strings} string files{(heldFrames > 0 ? $"; held the Humanoid Alien Races graphics lookup for {heldFrames} frames until all content was loaded" : "")}";
+            return $"early content loading: {ranEarly} of {originals.Length} mods loaded while the XML was loading ({earlyTicks * 1.0 / Stopwatch.Frequency:F1} s on the main thread), {ranLate} after{constructors}; content loaded: {textures} textures, {sounds} sounds, {strings} string files{(heldFrames > 0 ? $"; held the Humanoid Alien Races graphics lookup for {heldFrames} frames until all content was loaded" : "")}";
         }
     }
 }

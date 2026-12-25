@@ -25,8 +25,31 @@ namespace RimWorldLoadingOptimizer
                 AccessTools.Method(typeof(AccessTools), nameof(AccessTools.TypeByName)),
                 AccessTools.Method(typeof(AccessTools), nameof(AccessTools.AllTypes)),
                 AccessTools.Method(typeof(AccessTools), nameof(AccessTools.AllAssemblies))), 25);
-            harmony.Patch(AccessTools.Method(typeof(AccessTools), nameof(AccessTools.TypeByName)), prefix: new HarmonyMethod(typeof(TypeIndex), nameof(Prefix)) { priority = Priority.Last });
+            harmony.InstallPatch(AccessTools.Method(typeof(AccessTools), nameof(AccessTools.TypeByName)), prefix: new HarmonyMethod(typeof(TypeIndex), nameof(Prefix)) { priority = Priority.Last });
+#if RW17
+            System.Threading.Tasks.Task.Run(IndexAhead);
+#endif
         }
+
+#if RW17
+        private static void IndexAhead()
+        {
+            try
+            {
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    lock (gate)
+                    {
+                        Add(assembly);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                RLOLog.Detail($"type index: not built ahead ({e.Message}); the first lookup that needs it builds the rest");
+            }
+        }
+#endif
 
         private static void Add(Assembly assembly)
         {

@@ -20,7 +20,7 @@ namespace RimWorldLoadingOptimizer
 
         public static void InstallEarly(Harmony harmony)
         {
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ClearCachedPatches)),
+            harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ClearCachedPatches)),
                 prefix: new HarmonyMethod(typeof(WtmPatchScan), nameof(BeforeClearCachedPatches)));
         }
 
@@ -30,8 +30,8 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(tryResolvePatches, prefix: new HarmonyMethod(typeof(WtmPatchScan), nameof(TryResolvePatchesPrefix)));
-            harmony.Patch(AccessTools.Method(modCore, "DefWriter"),
+            harmony.InstallPatch(tryResolvePatches, prefix: new HarmonyMethod(typeof(WtmPatchScan), nameof(TryResolvePatchesPrefix)));
+            harmony.InstallPatch(AccessTools.Method(modCore, "DefWriter"),
                 prefix: new HarmonyMethod(typeof(WtmPatchScan), nameof(DefWriterPrefix)),
                 finalizer: new HarmonyMethod(typeof(WtmPatchScan), nameof(DefWriterFinalizer)));
             lateInstalled = true;

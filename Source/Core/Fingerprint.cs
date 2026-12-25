@@ -357,7 +357,11 @@ namespace RimWorldLoadingOptimizer
             {
                 get
                 {
+#if RW17
+                    var now = LongEventDrain.Frame;
+#else
                     var now = Time.frameCount;
+#endif
                     if (now != frame)
                     {
                         frame = now;

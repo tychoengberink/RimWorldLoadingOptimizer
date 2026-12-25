@@ -15,7 +15,7 @@ using Verse;
 
 namespace RimWorldLoadingOptimizer
 {
-    public static class GiddyUpOffsets
+    public static partial class GiddyUpOffsets
     {
         public const string Feature = "Giddy-Up draw offsets";
 
@@ -46,6 +46,8 @@ namespace RimWorldLoadingOptimizer
         private static readonly MismatchLog mismatches = new MismatchLog(Feature);
         private static long hitTicks, missTicks;
         private static bool dirty;
+        private static readonly HashSet<(string path, bool premultiplied)> storedFiles = new HashSet<(string, bool)>();
+        private static readonly HashSet<(string path, bool premultiplied)> files = new HashSet<(string, bool)>();
         private static readonly OpCode[] shortStores = { OpCodes.Stloc_0, OpCodes.Stloc_1, OpCodes.Stloc_2, OpCodes.Stloc_3 };
         private static readonly OpCode[] shortLoads = { OpCodes.Ldloc_0, OpCodes.Ldloc_1, OpCodes.Ldloc_2, OpCodes.Ldloc_3 };
 
@@ -78,13 +80,16 @@ namespace RimWorldLoadingOptimizer
             backHeight = (Func<UnityEngine.Texture2D, int>)originalBackHeight.CreateDelegate(typeof(Func<UnityEngine.Texture2D, int>));
             giddyUp = utility.Assembly;
             Load();
-            harmony.Patch(setDrawOffset, transpiler: new HarmonyMethod(typeof(GiddyUpOffsets), nameof(Transpiler)));
+            MeasureAhead(storedFiles);
+            harmony.InstallPatch(setDrawOffset, transpiler: new HarmonyMethod(typeof(GiddyUpOffsets), nameof(Transpiler)));
             if (redirected != 3)
             {
                 harmony.Unpatch(setDrawOffset, HarmonyPatchType.Transpiler, harmony.Id);
                 RLOLog.Detail($"{Feature}: the texture read-back calls were not found as expected ({redirected} of 3). This speedup is skipped and the original code runs; nothing is broken.");
                 return;
             }
+            MainMenu.Then(() => levelBuffer = null);
+            MainMenu.Then(ahead.Clear);
             MainMenu.Then(Save);
             MainMenu.UnpatchAfterStartup(setDrawOffset);
             StartupPhaseFixes.Reports.Add(Stats);
@@ -254,29 +259,17 @@ namespace RimWorldLoadingOptimizer
             {
                 return null;
             }
-            if (!open(core.SourcePath, cpu.AlphaIsPremultiplied, out var file))
+            var file = Measured(core.SourcePath, cpu.AlphaIsPremultiplied);
+            if (file == null || file.Format != cpu.Format || file.Width != core.width || file.Height != core.height)
             {
                 return null;
             }
-            using (file)
-            {
-                if (file.Format != cpu.Format || file.Width != core.width || file.Height != core.height || file.MipCount <= 0)
-                {
-                    return null;
-                }
-                var length = file.LevelLength(0);
-                if (length <= 0)
-                {
-                    return null;
-                }
-                var level = new byte[length];
-                file.ReadLevel(0, level);
-                global ??= string.Join("|", "1", Mvid(typeof(Waylith.Rendering.GpuTextureService)), Mvid(typeof(UnityEngine.Texture2D)), Mvid(typeof(Def)), Mvid(giddyUp.ManifestModule),
-                    SystemInfo.graphicsDeviceName, SystemInfo.graphicsDeviceVersion, Prefs.TextureCompression);
-                var text = string.Join("|", global, file.Format, file.Swizzle, file.Width, file.Height, file.MipCount, cpu.AlphaIsPremultiplied, file.Opaque,
-                    (int)texture.filterMode, Convert.ToHexString(SHA256.HashData(level)));
-                return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-            }
+            files.Add((core.SourcePath, cpu.AlphaIsPremultiplied));
+            global ??= string.Join("|", "1", Mvid(typeof(Waylith.Rendering.GpuTextureService)), Mvid(typeof(UnityEngine.Texture2D)), Mvid(typeof(Def)), Mvid(giddyUp.ManifestModule),
+                SystemInfo.graphicsDeviceName, SystemInfo.graphicsDeviceVersion, Prefs.TextureCompression);
+            var text = string.Join("|", global, file.Format, file.Swizzle, file.Width, file.Height, file.MipCount, cpu.AlphaIsPremultiplied, file.Opaque,
+                (int)texture.filterMode, file.Digest);
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
         }
 
         private static string Mvid(Type type) => Mvid(type.Assembly.ManifestModule);
@@ -298,6 +291,10 @@ namespace RimWorldLoadingOptimizer
                     {
                         storedMissMs = ms;
                     }
+                    else if (parts.Length == 3 && parts[0] == "#file")
+                    {
+                        storedFiles.Add((parts[2], parts[1] == "1"));
+                    }
                     else if (parts.Length == 3 && parts[0].Length == 64
                         && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var back)
                         && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var height))
@@ -315,13 +312,14 @@ namespace RimWorldLoadingOptimizer
 
         private static void Save()
         {
-            if (!dirty && used.Count == stored.Count)
+            if (!dirty && used.Count == stored.Count && files.SetEquals(storedFiles))
             {
                 return;
             }
             try
             {
                 var lines = new List<string> { "#miss-ms\t" + MissMs().ToString("R", CultureInfo.InvariantCulture) };
+                lines.AddRange(files.OrderBy(f => f.path, StringComparer.Ordinal).Select(f => $"#file\t{(f.premultiplied ? 1 : 0)}\t{f.path}"));
                 lines.AddRange(used.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}\t{e.Value.back.ToString(CultureInfo.InvariantCulture)}\t{e.Value.height.ToString(CultureInfo.InvariantCulture)}"));
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 var temp = FilePath + ".tmp";
@@ -341,7 +339,7 @@ namespace RimWorldLoadingOptimizer
             var hitSeconds = StartupPhaseFixes.Seconds(hitTicks);
             var missMs = MissMs();
             var saved = missMs > 0 ? $"about {hits * missMs / 1000 - hitSeconds:F1} s saved" : "time saved not known yet";
-            var text = $"{Feature}: {hits} from cache in {hitSeconds:F2} s, {misses} measured in {StartupPhaseFixes.Seconds(missTicks):F2} s and stored, {uncacheable} not cacheable, {saved}";
+            var text = $"{Feature}: {hits} from cache in {hitSeconds:F2} s, {misses} measured in {StartupPhaseFixes.Seconds(missTicks):F2} s and stored, {uncacheable} not cacheable, {servedAhead} texture checks were ready from the background, {saved}";
             if (keyErrors > 0)
             {
                 text += $", {keyErrors} texture checks failed (measured instead)";

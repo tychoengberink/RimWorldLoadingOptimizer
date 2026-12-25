@@ -29,7 +29,7 @@ namespace RimWorldLoadingOptimizer
             }
             installed = true;
             var getTypes = AccessTools.Method(typeof(Assembly), nameof(Assembly.GetTypes), Type.EmptyTypes);
-            harmony.Patch(getTypes, prefix: new HarmonyMethod(typeof(TypesCache), nameof(Prefix)));
+            harmony.InstallPatch(getTypes, prefix: new HarmonyMethod(typeof(TypesCache), nameof(Prefix)));
             MainMenu.UnpatchAfterStartup(getTypes);
             StartupPhaseFixes.Reports.Add(() => $"assembly type cache: {early} calls before the mod constructors, {hits} hits, {misses} assemblies read, {uncacheable.Count} uncacheable, {mismatches.Count} verify mismatches");
         }

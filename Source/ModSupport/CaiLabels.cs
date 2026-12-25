@@ -27,6 +27,11 @@ namespace RimWorldLoadingOptimizer
         private static readonly MismatchLog mismatches = new MismatchLog("CombatAI label scan");
         private static long ticks;
         private static int checkedTypes;
+#if RW17
+        private static volatile bool scanned;
+        private static int ahead;
+        private static long aheadTicks;
+#endif
 
         public static void Release()
         {
@@ -34,6 +39,9 @@ namespace RimWorldLoadingOptimizer
             {
                 checkedTypes += declares.Count;
                 declares.Clear();
+#if RW17
+                declares.TrimExcess();
+#endif
             }
         }
 
@@ -53,9 +61,15 @@ namespace RimWorldLoadingOptimizer
             }
             filterMethods = VersionCheck.Pattern("CombatAI label scan filter", patch, code => VersionCheck.Calls(code, getMethods) == 1 && code.Any(i => i.LoadsField(candidateNames)), "lists methods with one GetMethods call and matches them against CandidateNames");
             names = (string[])candidateNames.GetValue(null);
-            harmony.Patch(patch, prefix: new HarmonyMethod(typeof(CaiLabels), nameof(Start)), postfix: new HarmonyMethod(typeof(CaiLabels), nameof(Stop)),
+            harmony.InstallPatch(patch, prefix: new HarmonyMethod(typeof(CaiLabels), nameof(Start)), postfix: new HarmonyMethod(typeof(CaiLabels), nameof(Stop)),
                 transpiler: new HarmonyMethod(typeof(CaiLabels), nameof(Transpiler)));
             installed = replaced == 1;
+#if RW17
+            if (installed)
+            {
+                new Thread(CheckAhead) { IsBackground = true, Name = "RLO CombatAI label scan" }.Start();
+            }
+#endif
             if (!installed && filterMethods)
             {
                 RLOLog.Warning($"CombatAI label scan: expected 1 GetMethods call, found {replaced}");
@@ -111,7 +125,48 @@ namespace RimWorldLoadingOptimizer
 
         public static void Start(out long __state) => __state = Stopwatch.GetTimestamp();
 
-        public static void Stop(long __state) => Interlocked.Add(ref ticks, Stopwatch.GetTimestamp() - __state);
+        public static void Stop(long __state)
+        {
+            Interlocked.Add(ref ticks, Stopwatch.GetTimestamp() - __state);
+#if RW17
+            scanned = true;
+#endif
+        }
+
+#if RW17
+        private static void CheckAhead()
+        {
+            var start = Stopwatch.GetTimestamp();
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic))
+            {
+                Type[] all;
+                try
+                {
+                    all = assembly.GetTypes();
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+                foreach (var type in all)
+                {
+                    if (scanned)
+                    {
+                        return;
+                    }
+                    try
+                    {
+                        Declares(type);
+                        ahead++;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
+            aheadTicks = Stopwatch.GetTimestamp() - start;
+        }
+#endif
 
         public static MethodInfo[] Methods(Type type, BindingFlags flags)
         {
@@ -206,6 +261,12 @@ namespace RimWorldLoadingOptimizer
             }
         }
 
-        public static string Stats() => !installed ? "CombatAI label scan: not active" : types == 0 ? "CombatAI label scan: CombatAI's scan did not run after RimWorld Loading Optimizer was set up (it may be switched off in CombatAI, or CombatAI loads before RimWorld Loading Optimizer)" : $"CombatAI label scan: {StartupPhaseFixes.Seconds(ticks):F2} s, types {types}, skipped {skipped}, distinct types checked {checkedTypes + DeclaresCount()}, patches moved to the main thread {deferred}" + (DevSwitches.Verify ? $", verify mismatches {mismatches.Count}" : "");
+#if RW17
+        private static string AheadStats() => $", {ahead} types checked ahead on a worker{(aheadTicks == 0 ? ", which CombatAI's scan overtook" : $" in {StartupPhaseFixes.Seconds(aheadTicks):F2} s")}";
+#else
+        private static string AheadStats() => "";
+#endif
+
+        public static string Stats() => !installed ? "CombatAI label scan: not active" : types == 0 ? "CombatAI label scan: CombatAI's scan did not run after RimWorld Loading Optimizer was set up (it may be switched off in CombatAI, or CombatAI loads before RimWorld Loading Optimizer)" : $"CombatAI label scan: {StartupPhaseFixes.Seconds(ticks):F2} s, types {types}, skipped {skipped}, distinct types checked {checkedTypes + DeclaresCount()}, patches moved to the main thread {deferred}" + AheadStats() + (DevSwitches.Verify ? $", verify mismatches {mismatches.Count}" : "");
     }
 }

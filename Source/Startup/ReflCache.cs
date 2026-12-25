@@ -17,8 +17,8 @@ namespace RimWorldLoadingOptimizer
             var runtimeType = typeof(Type).Assembly.GetType("System.RuntimeType");
             var containsGenericParameters = AccessTools.PropertyGetter(runtimeType, nameof(Type.ContainsGenericParameters));
             var getGenericArguments = AccessTools.Method(runtimeType, nameof(Type.GetGenericArguments), Type.EmptyTypes);
-            harmony.Patch(containsGenericParameters, prefix: new HarmonyMethod(typeof(ReflCache), nameof(ContainsPrefix)), postfix: new HarmonyMethod(typeof(ReflCache), nameof(ContainsPostfix)));
-            harmony.Patch(getGenericArguments, prefix: new HarmonyMethod(typeof(ReflCache), nameof(ArgsPrefix)), postfix: new HarmonyMethod(typeof(ReflCache), nameof(ArgsPostfix)));
+            harmony.InstallPatch(containsGenericParameters, prefix: new HarmonyMethod(typeof(ReflCache), nameof(ContainsPrefix)), postfix: new HarmonyMethod(typeof(ReflCache), nameof(ContainsPostfix)));
+            harmony.InstallPatch(getGenericArguments, prefix: new HarmonyMethod(typeof(ReflCache), nameof(ArgsPrefix)), postfix: new HarmonyMethod(typeof(ReflCache), nameof(ArgsPostfix)));
             MainMenu.UnpatchAfterStartup(containsGenericParameters);
             MainMenu.UnpatchAfterStartup(getGenericArguments);
             StartupPhaseFixes.Reports.Add(() => $"reflection cache: ContainsGenericParameters {cgHits} hits / {containsGeneric.Count} types, GetGenericArguments {gaHits} hits / {genericArgs.Count} types" + (DevSwitches.Verify ? $", verify mismatches {mismatches.Count}" : ""));

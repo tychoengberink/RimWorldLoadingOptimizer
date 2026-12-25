@@ -82,9 +82,9 @@ namespace RimWorldLoadingOptimizer
             }
             craftableOriginal = (Func<ThingDef, bool>)craftable.CreateDelegate(typeof(Func<ThingDef, bool>));
             var last = Priority.Last;
-            harmony.Patch(calculable, transpiler: new HarmonyMethod(typeof(RecipeScans), nameof(CalculableTranspiler)) { priority = last },
+            harmony.InstallPatch(calculable, transpiler: new HarmonyMethod(typeof(RecipeScans), nameof(CalculableTranspiler)) { priority = last },
                 postfix: new HarmonyMethod(typeof(RecipeScans), nameof(CalculablePostfix)) { priority = last });
-            harmony.Patch(craftable, transpiler: new HarmonyMethod(typeof(RecipeScans), nameof(CraftableTranspiler)) { priority = last },
+            harmony.InstallPatch(craftable, transpiler: new HarmonyMethod(typeof(RecipeScans), nameof(CraftableTranspiler)) { priority = last },
                 postfix: new HarmonyMethod(typeof(RecipeScans), nameof(CraftablePostfix)) { priority = last });
             if (calculableRedirects != 1 || craftableRedirects != 1)
             {
@@ -93,7 +93,7 @@ namespace RimWorldLoadingOptimizer
                 RLOLog.Detail($"{TradingFeature}: the recipe list reads were not found as expected ({calculableRedirects} and {craftableRedirects} of 1). This speedup is skipped and the original code runs; nothing is broken.");
                 return;
             }
-            harmony.Patch(initialize, prefix: new HarmonyMethod(typeof(RecipeScans), nameof(TradingBegin)), finalizer: new HarmonyMethod(typeof(RecipeScans), nameof(TradingEnd)));
+            harmony.InstallPatch(initialize, prefix: new HarmonyMethod(typeof(RecipeScans), nameof(TradingBegin)), finalizer: new HarmonyMethod(typeof(RecipeScans), nameof(TradingEnd)));
             MainMenu.UnpatchAfterStartup(calculable);
             MainMenu.UnpatchAfterStartup(craftable);
             MainMenu.UnpatchAfterStartup(initialize);
@@ -116,7 +116,7 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             findStartup = startup;
-            harmony.Patch(usersGetter, prefix: new HarmonyMethod(typeof(RecipeScans), nameof(UsersPrefix)));
+            harmony.InstallPatch(usersGetter, prefix: new HarmonyMethod(typeof(RecipeScans), nameof(UsersPrefix)));
             StaticConstructorTracker.InstallEarly(harmony);
             StaticConstructorTracker.Started += FindStarted;
             StaticConstructorTracker.Ended += FindEnded;
@@ -154,6 +154,12 @@ namespace RimWorldLoadingOptimizer
             return list;
         }
 
+        private static bool Rewritten(MethodBase method)
+        {
+            var info = Harmony.GetPatchInfo(method);
+            return info != null && info.Transpilers.Concat(info.InnerPrefixes).Concat(info.InnerPostfixes).Any(p => p.owner != RLOMod.HarmonyId);
+        }
+
         public static void TradingBegin()
         {
             if (!UnityData.IsInMainThread)
@@ -163,7 +169,7 @@ namespace RimWorldLoadingOptimizer
             if (tradingDepth++ == 0)
             {
                 ClearTrading();
-                tradingOthers = !Fingerprint.OnlyOurs(calculable) || !Fingerprint.OnlyOurs(craftable);
+                tradingOthers = Rewritten(calculable) || Rewritten(craftable);
                 if (tradingOthers)
                 {
                     tradingSkipped++;
@@ -323,7 +329,7 @@ namespace RimWorldLoadingOptimizer
             if (unchecked(now - recipesCheckedAt) > RecheckMs)
             {
                 recipesCheckedAt = now;
-                tradingOthers = !Fingerprint.OnlyOurs(calculable) || !Fingerprint.OnlyOurs(craftable);
+                tradingOthers = Rewritten(calculable) || Rewritten(craftable);
                 if (tradingOthers)
                 {
                     tradingSkipped++;

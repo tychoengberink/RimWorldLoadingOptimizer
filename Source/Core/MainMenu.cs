@@ -16,22 +16,36 @@ namespace RimWorldLoadingOptimizer
 
         public static bool Reached { get; private set; }
 
+#if RW17
+        public static void Install(Harmony h) => PatchInstallation.Run(() => InstallCore(h));
+
+        private static void InstallCore(Harmony h)
+#else
         public static void Install(Harmony h)
+#endif
         {
             harmony = h;
-            harmony.Patch(AccessTools.Method(typeof(MainMenuDrawer), nameof(MainMenuDrawer.MainMenuOnGUI)),
+            harmony.InstallPatch(AccessTools.Method(typeof(MainMenuDrawer), nameof(MainMenuDrawer.MainMenuOnGUI)),
                 prefix: new HarmonyMethod(typeof(MainMenu), nameof(Prefix)) { priority = Priority.First });
             var gameStart = new HarmonyMethod(typeof(MainMenu), nameof(GameStart));
-            harmony.Patch(AccessTools.Method(typeof(SavedGameLoaderNow), nameof(SavedGameLoaderNow.LoadGameFromSaveFileNow)), prefix: gameStart);
-            harmony.Patch(AccessTools.Method(typeof(Game), nameof(Game.InitNewGame)), prefix: gameStart);
+            harmony.InstallPatch(AccessTools.Method(typeof(SavedGameLoaderNow), nameof(SavedGameLoaderNow.LoadGameFromSaveFileNow)), prefix: gameStart);
+            harmony.InstallPatch(AccessTools.Method(typeof(Game), nameof(Game.InitNewGame)), prefix: gameStart);
         }
 
+#if RW17
+        internal static event Action GameStarting;
+        internal static event Action Frame;
+        internal static int FrameTasks => Frame?.GetInvocationList().Length ?? 0;
+#endif
         public static void GameStart()
         {
             if (!Reached)
             {
                 LongEventHandler.ExecuteWhenFinished(Prefix);
             }
+#if RW17
+            GameStarting?.Invoke();
+#endif
         }
 
         public static void Then(Action action)
@@ -46,9 +60,17 @@ namespace RimWorldLoadingOptimizer
         {
             if (method != null)
             {
+#if RW17
+                // Unpatch removes all our hooks for this method in a single rebuild.
+                if (startupOnly.Contains(method)) return;
+#endif
                 startupOnly.Add(method);
             }
         }
+
+#if RW17
+        internal static void KeepPatched(MethodBase method) => startupOnly.Remove(method);
+#endif
 
         public static void Prefix()
         {
@@ -57,6 +79,12 @@ namespace RimWorldLoadingOptimizer
             {
                 if (Reached)
                 {
+#if RW17
+                    if (UnityEngine.Event.current.type == UnityEngine.EventType.Repaint)
+                    {
+                        Frame?.Invoke();
+                    }
+#endif
                     return;
                 }
                 Reached = true;
@@ -79,14 +107,19 @@ namespace RimWorldLoadingOptimizer
             }
             foreach (var method in startupOnly)
             {
-                try
-                {
-                    harmony.Unpatch(method, HarmonyPatchType.All, harmony.Id);
-                }
-                catch (Exception e)
-                {
-                    RLOLog.Warning($"could not remove the startup patch on {method.DeclaringType?.FullName}.{method.Name}: {e.Message}");
-                }
+                Unpatch(method);
+            }
+        }
+
+        internal static void Unpatch(MethodBase method)
+        {
+            try
+            {
+                harmony.Unpatch(method, HarmonyPatchType.All, harmony.Id);
+            }
+            catch (Exception e)
+            {
+                RLOLog.Warning($"could not remove the startup patch on {method.DeclaringType?.FullName}.{method.Name}: {e.Message}");
             }
         }
     }

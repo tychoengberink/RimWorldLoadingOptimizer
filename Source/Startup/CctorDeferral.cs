@@ -74,14 +74,14 @@ namespace RimWorldLoadingOptimizer
             }
             try
             {
-                harmony.Patch(entry.Cctor, transpiler: new HarmonyMethod(typeof(CctorDeferral), nameof(CctorTranspiler)));
+                harmony.InstallPatch(entry.Cctor, transpiler: new HarmonyMethod(typeof(CctorDeferral), nameof(CctorTranspiler)));
                 if (!entry.CctorPatched)
                 {
                     problem = entry.Problem ?? "the slow part of the static constructor was not found as expected";
                     harmony.Unpatch(entry.Cctor, HarmonyPatchType.Transpiler, harmony.Id);
                     return false;
                 }
-                harmony.Patch(entry.Stub, transpiler: new HarmonyMethod(typeof(CctorDeferral), nameof(StubTranspiler)));
+                harmony.InstallPatch(entry.Stub, transpiler: new HarmonyMethod(typeof(CctorDeferral), nameof(StubTranspiler)));
                 if (!entry.StubBuilt || entry.Problem != null)
                 {
                     problem = entry.Problem ?? "the copy of the static constructor's slow part could not be built";
@@ -115,7 +115,7 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             var method = AccessTools.Method(typeof(RuntimeHelpers), nameof(RuntimeHelpers.RunClassConstructor), new[] { typeof(RuntimeTypeHandle) });
-            harmony.Patch(method,
+            harmony.InstallPatch(method,
                 prefix: new HarmonyMethod(typeof(CctorDeferral), nameof(Prefix)) { priority = Priority.Last },
                 postfix: new HarmonyMethod(typeof(CctorDeferral), nameof(Postfix)) { priority = Priority.First },
                 finalizer: new HarmonyMethod(typeof(CctorDeferral), nameof(Finalizer)) { priority = Priority.First });

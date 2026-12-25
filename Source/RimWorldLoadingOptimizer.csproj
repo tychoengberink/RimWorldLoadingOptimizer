@@ -38,6 +38,9 @@
   </ItemGroup>
   <ItemGroup Condition="'$(RwVersion)' != '1.6'">
     <Reference Include="UnityStubs" HintPath="$(RimWorldManaged)/UnityStubs.dll" Private="false" />
+    <Reference Include="AssetsTools.NET" HintPath="$(RimWorldManaged)/AssetsTools.NET.dll" Private="false" />
+    <Reference Include="AssetsTools.NET.Texture" HintPath="$(RimWorldManaged)/AssetsTools.NET.Texture.dll" Private="false" />
+    <Reference Include="K4os.Compression.LZ4" HintPath="$(RimWorldManaged)/K4os.Compression.LZ4.dll" Private="false" />
     <Reference Include="Waylith" HintPath="$(RimWorldManaged)/Waylith.dll" Private="false" />
     <Reference Include="Brutal.Core.Common" HintPath="$(RimWorldManaged)/Brutal.Core.Common.dll" Private="false" />
     <Reference Include="Brutal.Core.Memory" HintPath="$(RimWorldManaged)/Brutal.Core.Memory.dll" Private="false" />

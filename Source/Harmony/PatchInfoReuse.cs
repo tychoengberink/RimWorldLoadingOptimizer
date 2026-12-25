@@ -54,8 +54,8 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             deserialize = AccessTools.MethodDelegate<Func<byte[], PatchInfo>>(deserializeMethod);
-            harmony.Patch(getPatchInfo, transpiler: new HarmonyMethod(typeof(PatchInfoReuse), nameof(RecordTranspiler)));
-            harmony.Patch(prepare, transpiler: new HarmonyMethod(typeof(PatchInfoReuse), nameof(PrepareTranspiler)));
+            harmony.InstallPatch(getPatchInfo, transpiler: new HarmonyMethod(typeof(PatchInfoReuse), nameof(RecordTranspiler)));
+            harmony.InstallPatch(prepare, transpiler: new HarmonyMethod(typeof(PatchInfoReuse), nameof(PrepareTranspiler)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 

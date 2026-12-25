@@ -29,7 +29,7 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             check = new SelfCheck("Designator index", code, 10);
-            harmony.Patch(target, transpiler: new HarmonyMethod(typeof(DesignatorIndex), nameof(Transpiler)));
+            harmony.InstallPatch(target, transpiler: new HarmonyMethod(typeof(DesignatorIndex), nameof(Transpiler)));
             StartupPhaseFixes.Reports.Add(() => $"designator index: {calls} categories, {builds} index builds, {mismatches.Count} verify mismatches");
         }
 

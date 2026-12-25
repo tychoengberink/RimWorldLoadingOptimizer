@@ -44,7 +44,7 @@ namespace RimWorldLoadingOptimizer
 #if RW17
             AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
 #endif
-            harmony.Patch(target, prefix: new HarmonyMethod(typeof(ModuleCache), nameof(Prefix)));
+            harmony.InstallPatch(target, prefix: new HarmonyMethod(typeof(ModuleCache), nameof(Prefix)));
             installed = true;
         }
 

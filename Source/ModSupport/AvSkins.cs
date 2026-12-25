@@ -29,7 +29,7 @@ namespace RimWorldLoadingOptimizer
             }
             foreach (var method in targets)
             {
-                harmony.Patch(method, transpiler: new HarmonyMethod(typeof(AvSkins), nameof(Transpiler)));
+                harmony.InstallPatch(method, transpiler: new HarmonyMethod(typeof(AvSkins), nameof(Transpiler)));
                 methods++;
             }
             LateModSupport.Reports.Add(() => $"AV Mechanoid Skins texture checks: {methods} methods redirected to RLO's texture lookup");

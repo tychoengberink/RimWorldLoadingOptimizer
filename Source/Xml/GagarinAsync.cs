@@ -24,7 +24,7 @@ namespace RimWorldLoadingOptimizer
         public static void Install(Harmony harmony)
         {
             GagarinAsync.harmony = harmony;
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ParseAndProcessXML)), prefix: new HarmonyMethod(typeof(GagarinAsync), nameof(ParsePrefix)));
+            harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ParseAndProcessXML)), prefix: new HarmonyMethod(typeof(GagarinAsync), nameof(ParsePrefix)));
         }
 
         [Hook]
@@ -44,12 +44,12 @@ namespace RimWorldLoadingOptimizer
             }
             try
             {
-                harmony.Patch(save, transpiler: new HarmonyMethod(typeof(GagarinAsync), nameof(Transpiler)));
+                harmony.InstallPatch(save, transpiler: new HarmonyMethod(typeof(GagarinAsync), nameof(Transpiler)));
                 if (!installed)
                 {
                     return;
                 }
-                harmony.Patch(clean, prefix: new HarmonyMethod(typeof(GagarinAsync), nameof(Wait)));
+                harmony.InstallPatch(clean, prefix: new HarmonyMethod(typeof(GagarinAsync), nameof(Wait)));
             }
             catch (Exception e)
             {

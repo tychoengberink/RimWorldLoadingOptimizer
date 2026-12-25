@@ -27,7 +27,7 @@ namespace RimWorldLoadingOptimizer
                 RLOLog.Detail($"load-end memory clean-up: expected one forced collection in the loading code, found {targets.Count}; skipped");
                 return;
             }
-            harmony.Patch(targets[0], transpiler: new HarmonyMethod(typeof(BackgroundGc), nameof(Transpiler)));
+            harmony.InstallPatch(targets[0], transpiler: new HarmonyMethod(typeof(BackgroundGc), nameof(Transpiler)));
             if (RLOMod.Settings.Supports("loadingprogress"))
             {
                 LongEventHandler.ExecuteWhenFinished(() => RLOMod.Try("skip the load-end memory clean-up (Loading Progress)", true, () => PatchLoadingProgress(harmony)));
@@ -45,7 +45,7 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(method, transpiler: new HarmonyMethod(typeof(BackgroundGc), nameof(Transpiler)));
+            harmony.InstallPatch(method, transpiler: new HarmonyMethod(typeof(BackgroundGc), nameof(Transpiler)));
         }
 
         public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
