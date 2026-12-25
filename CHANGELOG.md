@@ -1,5 +1,73 @@
 # Changelog
 
+## 6.0
+
+Everything in this version is for RimWorld 1.7. On RimWorld 1.6 nothing changes from 5.5.
+
+### Before the game starts
+- Fast runtime settings from the first second: RimWorld starts with a memory setting for small programs, and a mod is too late to change it for the start it runs in. After a start with at least 3 seconds of memory pauses, the main menu asks once whether RimWorld Loading Optimizer may put one settings file next to the game. From the next start on the game then uses the server garbage collector and optimizes busy code right away. None of the game's own files change, and the file counts for every start of RimWorld, also without this mod. See the README for what it does, what it costs and how to remove it. This replaces the Steam launch options that the README advised before.
+- When the game restarts itself, the restarted game gets the same settings, and the texture and sound folders of all mods are listed on several threads before the game asks for them. These values go to the restarted game only and no longer to other programs that the game opens. A restarted game without RimWorld Loading Optimizer in its mod list gets none of them. Own setting.
+- Optimize busy code while loading: without the file above, the runtime waits with optimizing until no new code was compiled for a tenth of a second, which hardly ever happens while many mods load. RimWorld Loading Optimizer now sets that waiting time to zero in the running game (about 50 s to 38 s to the main menu on the large list). Only on macOS, and only when the setting is recognized with certainty. Own setting.
+- Notice at the main menu when the game could not prepare some mods (see the README; about 1 in 270 starts with the file above on macOS), with a button that restarts the game with its own memory setting.
+
+### Memory
+- Free memory at the main menu: after loading, much of the memory in use is no longer needed. RimWorld Loading Optimizer now lets go of it once at the main menu: atlas pages and mod textures that were never drawn, unpacked blocks of asset bundles, folder listings, plain copies of textures that mods made while loading, and its own lookup tables. A texture goes back to the graphics card when it is first drawn, the way the game itself does when memory runs low. With 1,579 mods on a Mac the game uses 5.6 GB at the main menu instead of 15.3 GB with 5.5.0 (7.3 GB with the start file above). Own setting.
+- Bundle texture pixels on demand: textures from mod asset bundles are read when they are first drawn, like texture files already are. Before, the game kept two copies of each one. Own setting.
+- Compact content path lists: the names of all mod textures and sounds take a fraction of the memory. Own setting.
+
+### Harmony
+- Install Harmony patches in batches: the methods that a mod patches in one `PatchAll` go to the game's runtime together, and are compiled on up to four threads. The runtime searches every loaded assembly each time it replaces code, so one search per batch replaces one search per method (about 10,000 methods in 2,300 batches on the large list). When the last start with the same mods went well, the loading threads no longer wait for that compiling. Limit: within one `PatchAll`, a transpiler that calls a method the same `PatchAll` patches sees that method without its patch. If a batch fails, RimWorld Loading Optimizer puts the previous state back and installs that mod's patches one by one from the next start on. Own setting.
+- Fewer assembly references: for a mod assembly without a public key the game's runtime does not find the reference it made earlier, so every type of a patch added two new ones and searched the whole list first. The game's own assembly ended up with 17,062 references to 1,818 assemblies. RimWorld Loading Optimizer now has correct references made once, at the start (about 5 s earlier at the main menu on the large list).
+- Questions like "did this mod patch anything?" read only the patch records that name the mod.
+- "Build Harmony replacements at the first call (test)" no longer switches the batches off when it does not work with the installed Harmony version.
+
+### Defs and XML
+- Remember what XML patches find: patches find the same nodes as on the last start, so the answers are kept in `patch-journal.bin`. All patches still run in the same order. A running fingerprint of the whole document decides whether an answer may be used; from the first difference on, patches search as usual. Own setting.
+- More XPath forms are answered without the .NET XPath engine, including `//`, `..`, unions and a wider set of conditions. Checked outside the game on 22,345 XPaths from subscribed mods: no differences.
+- The def and patch files of all mods are read and combined on worker threads while the mod classes are created. A file that changes in the meantime is read again.
+- The first start after a mod update or a change to the mod list is faster: the XML of all mods is read ahead in that start too, and patches that ask whether a def exists (`Defs[ThingDef[defName="..."]]`) look it up by name instead of walking all defs (XML patching in such a start 3.2 s to 1.9 s on the large list).
+- Defs are sorted into their databases in one pass instead of one pass per def type.
+- The game's generated def parsers are released once the defs are read. The runtime walked all 1,851 of them for every Harmony patch that came after.
+- The game's translation folder check, stuff appearance lookups, active mod name checks, weapon price check and stuff list repeat less work. Same results.
+
+### Textures and sounds
+- Convert new textures on several threads: on the first start, and after a mod adds or changes textures, the game turns every DDS file into its own format one by one and keeps the result in its texture cache. RimWorld Loading Optimizer now does that work ahead on the game's reading threads and puts the same bytes in the game's cache. A very first start with 1,579 mods took 135 s instead of 303 s with 5.5.0 and 402 s with every speedup off; with 321 mods 24 s instead of 66 and 76 s. Own setting.
+- Textures and sounds already load while the mod classes are created, from the point after which no mod changed how they load on the last start.
+- Load cached atlas pages at the main menu: atlas pages are only used to draw maps. When the last start loaded the same pages from the game's cache, the main menu shows first and the pages load there, one per frame, or all at once when a game starts sooner. Own setting.
+- Songs from mods are read ahead like other sounds (0.3 s to 0.02 s on the large list).
+- Several short loading steps run in one frame instead of one frame each.
+
+### Support for other mods, off by default
+- UI Rethemed - Loading Screen, Psycast Synergies and Performance Optimizer: work that is not needed before the main menu (loading screen pictures, HTML reports, a scan of all mod code) now runs at the main menu.
+- Vehicle Framework: pattern textures are made at the main menu, one pattern per frame, or earlier when a vehicle uses the pattern. This replaces decoding each texture once instead of six times.
+- Giddy-Up 2: its saved draw offsets are checked against the textures on a background thread.
+
+### Other changes
+- Un-Limited Reborn support, off by default under Extra support for other mods: a background thread checks the def files ahead, so its startup step reads only the files with a stat def (about 3.2 s to 1.0 s on the large list). It applies to the tested version of the mod.
+- RimWorld Loading Optimizer's own setup does less work: it finds the code that searches XML from each mod's reference table instead of resolving every call in 35,873 methods, and reads the names of loaded assemblies once. Its setup outside Harmony took 0.8 to 1.2 s instead of 2.5 s on the large list.
+- CombatAI support: a background thread checks the types ahead, so the label scan no longer holds up loading (about 0.8 s to 0.05 s on the large list).
+- Facility links are searched in parallel on up to four threads during startup, in the original def order (about 0.7 s to 0.2 s on the large list).
+- Experimental, enabled with `RLO_HOSPITALITY_FILTERS=1`. Narrows Hospitality's sparse removal loops while preserving guest beds. It requires the tested mod assembly version.
+- Experimental, enabled with `RLO_EXPERIMENTAL_NEIGHBORS=1`. Research layout skips distant projects on large tabs. The search updates both positions after each move and preserves the original comparison order. RLO leaves layout to the game if another mod patches the coordinate clamp.
+- Experimental, enabled with `RLO_EXPERIMENTAL_NEIGHBORS=1`. Broad XML queries can skip definitions missing a required child. Alternative branches with different children, boolean comparisons and negation still use the full selector.
+- Keep up to 32 previous atlas page keys for one extra startup. The setting is on by default and affects disk retention only.
+- Remember atlas requests that missed the cache during a successful bake so the next start can read rebuilt pages ahead.
+- Added a macOS RimMods benchmark launcher that checks for Steam and a matching Workshop build before queuing a run.
+- Fast XPath narrows searches with a required name and additional conditions. Broad queries over common tags can run in one document traversal. Both paths use the live XML.
+- Fast XPath scans simple child names directly and reuses up to 512 compiled expressions during XML patching. Each query reads the current document.
+- Giddy-Up offset checks share a scratch buffer of at most 4 MiB during startup. The saved offset format is unchanged.
+- Startup measurement shares the game-start hooks. Cleanup removes RLO patches once per method in registration order.
+- The server garbage collector uses at most four heaps when the runtime has less than 32 GiB available. RLO respects explicit heap counts from both DOTNET and COMPlus. The startup log records GC mode, configured heap count, managed memory and pause time.
+- Failed feature installations roll back the Harmony patches registered during that installation. XML replacement is armed only after all its hooks are installed.
+- The XML cache checks file contents, metadata integrity, asset ownership and the XML payload. Warm starts release the completed reader task. The new format requires one cache rebuild.
+- RLO leaves XML caching to Missile Girl when present and skips creating a cache for third-party patch operations. Verification compares cached XML and owners against a fresh load.
+- Measurement state no longer changes the XML cache key. The regression results and test command are in [BENCHMARK.md](BENCHMARK.md).
+
+### Fixed
+- With Loading Progress, the textures and sounds of one mod could be missing for a whole session (2 of about 60 starts on the large list, also in 5.5.0). Loading Progress keeps one list of timers per mod, and early content loading made two threads use that list at once. The list is now used by one thread at a time. A mod whose content fails to load early, for whatever reason, now loads at its usual moment in the game's own way instead of being skipped.
+- A restarted game no longer loses a value that you set yourself (`DOTNET_gcServer` or `DOTNET_STARTUP_HOOKS`) when RimWorld Loading Optimizer passed on another one. Switching off "Skip the forced memory clean-up" or the settings for a restarted game now also counts for the very next restart.
+- An XPath with a mistake after a condition on `Defs` is reported as an error again when that condition does not hold, as the game does. Before, such a patch counted as "nothing found".
+
 ## 5.5
 
 ### Changed

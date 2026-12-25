@@ -60,7 +60,7 @@ namespace RimWorldLoadingOptimizer
                 foreach (var method in AccessTools.GetDeclaredMethods(type).Where(m => m.Name == pair[1] && !m.ContainsGenericParameters))
                 {
                     names[method] = $"{pair[0]}.{pair[1]}({method.GetParameters().Length})";
-                    harmony.Patch(method, prefix: new HarmonyMethod(typeof(StaticConstructorTiming), nameof(Begin)) { priority = Priority.First }, finalizer: new HarmonyMethod(typeof(StaticConstructorTiming), nameof(End)) { priority = Priority.Last });
+                    harmony.InstallPatch(method, prefix: new HarmonyMethod(typeof(StaticConstructorTiming), nameof(Begin)) { priority = Priority.First }, finalizer: new HarmonyMethod(typeof(StaticConstructorTiming), nameof(End)) { priority = Priority.Last });
                 }
             }
         }

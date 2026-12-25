@@ -38,12 +38,12 @@ namespace RimWorldLoadingOptimizer
             containerRef = AccessTools.FieldRefAccess<XmlNode>(type, "container");
 #endif
             var item = AccessTools.Method(type, "Item", new[] { typeof(int) });
-            harmony.Patch(item, prefix: new HarmonyMethod(typeof(ChildCursor), nameof(ItemPrefix)) { priority = Priority.Last });
+            harmony.InstallPatch(item, prefix: new HarmonyMethod(typeof(ChildCursor), nameof(ItemPrefix)) { priority = Priority.Last });
             MainMenu.UnpatchAfterStartup(item);
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ParseAndProcessXML)),
+            harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ParseAndProcessXML)),
                 prefix: new HarmonyMethod(typeof(ChildCursor), nameof(WindowPrefix)),
                 finalizer: new HarmonyMethod(typeof(ChildCursor), nameof(WindowFinalizer)));
-            harmony.Patch(AccessTools.Method(typeof(XmlInheritance), nameof(XmlInheritance.Resolve)), postfix: new HarmonyMethod(typeof(ChildCursor), nameof(ResolvePostfix)) { priority = Priority.Last });
+            harmony.InstallPatch(AccessTools.Method(typeof(XmlInheritance), nameof(XmlInheritance.Resolve)), postfix: new HarmonyMethod(typeof(ChildCursor), nameof(ResolvePostfix)) { priority = Priority.Last });
         }
 
         [Hook]

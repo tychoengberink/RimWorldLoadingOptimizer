@@ -4,7 +4,7 @@
   <author>Aruclya</author>
   <packageId>aruclya.rimworldloadingoptimizer</packageId>
   <url>https://github.com/tychoengberink/RimWorldLoadingOptimizer</url>
-  <modVersion>5.5.0</modVersion>
+  <modVersion>6.0.0</modVersion>
   <supportedVersions>
     <li>1.6</li>
     <li>1.7</li>
@@ -17,6 +17,8 @@ What it does:
 - Reads textures from disk ahead of time, so the game does not have to wait for them.
 - Remembers work from the previous start (for example the combined texture sheets) and reuses it when nothing changed.
 - Frees textures that another mod replaces and that can never be shown.
+- RimWorld 1.7: converts new textures on several processor cores, so the first start after installing or updating mods is much shorter.
+- RimWorld 1.7: lets go of memory that is no longer needed once you reach the main menu.
 - Streams medium-sized sound files from disk, as the game already does for large ones.
 - Speeds up slow startup code in the base game.
 - Extra support for a number of popular mods, which you can switch on per mod in Mod Settings.

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using UnityEngine;
 using Verse;
@@ -47,9 +48,9 @@ namespace RimWorldLoadingOptimizer
             guard = new Fingerprint.FrameGuard(Original);
             Installed = true;
             var transpiler = new HarmonyMethod(typeof(TextureLookup), nameof(Transpiler)) { priority = Priority.Last };
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ClearDestroy)),
+            harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ClearDestroy)),
                 postfix: new HarmonyMethod(typeof(TextureLookup), nameof(Reset)));
-            harmony.Patch(AccessTools.Method(typeof(PlayDataLoader), nameof(PlayDataLoader.ClearAllPlayData)),
+            harmony.InstallPatch(AccessTools.Method(typeof(PlayDataLoader), nameof(PlayDataLoader.ClearAllPlayData)),
                 postfix: new HarmonyMethod(typeof(TextureLookup), nameof(Reset)));
             var namedTargets = (RLOMod.Settings.Supports("childrenwearanything") ? new[] { "ChildClothingUnrestricted.TextureRouting.TexturePathResolver" } : new string[0])
                 .Select(AccessTools.TypeByName)
@@ -68,7 +69,7 @@ namespace RimWorldLoadingOptimizer
                     }
                     try
                     {
-                        harmony.Patch(method, transpiler: transpiler);
+                        harmony.InstallPatch(method, transpiler: transpiler);
                         PatchedMethods++;
                     }
                     catch (Exception e)
@@ -174,7 +175,11 @@ namespace RimWorldLoadingOptimizer
 
         private static void Refresh(bool force)
         {
+#if RW17
+            var frame = LongEventDrain.Frame;
+#else
             var frame = Time.frameCount;
+#endif
             if (!force && winners != null && frame == checkedFrame)
             {
                 return;
@@ -186,6 +191,9 @@ namespace RimWorldLoadingOptimizer
             }
             var mods = LoadedModManager.RunningModsListForReading;
             holders = new ModContentHolder<Texture2D>[mods.Count];
+#if RW17
+            packs = mods.ToArray();
+#endif
             counts = new int[mods.Count];
             for (var i = 0; i < mods.Count; i++)
             {
@@ -208,6 +216,11 @@ namespace RimWorldLoadingOptimizer
         }
 
         // Whether every mod still has the holder and entry count the winners were built from (the old signature, without collisions).
+#if RW17
+        private static ModContentPack[] packs;
+
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
         private static bool Unchanged()
         {
             var mods = LoadedModManager.RunningModsListForReading;
@@ -217,8 +230,14 @@ namespace RimWorldLoadingOptimizer
             }
             for (var i = 0; i < mods.Count; i++)
             {
+#if RW17
+                var holder = holders[i];
+                if (!ReferenceEquals(mods[i], packs[i]) ||
+#else
                 var holder = mods[i].GetContentHolder<Texture2D>();
-                if (!ReferenceEquals(holder, holders[i]) || holder.contentList.Count != counts[i])
+                if (!ReferenceEquals(holder, holders[i]) ||
+#endif
+                    holder.contentList.Count != counts[i])
                 {
                     return false;
                 }

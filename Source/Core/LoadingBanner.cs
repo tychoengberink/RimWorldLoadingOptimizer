@@ -32,7 +32,7 @@ namespace RimWorldLoadingOptimizer
             featuresOff = off;
             active = true;
             HookLoadingProgress(harmony);
-            harmony.Patch(AccessTools.Method(typeof(LongEventHandler), nameof(LongEventHandler.LongEventsOnGUI)), postfix: new HarmonyMethod(typeof(LoadingBanner), nameof(DrawPanel)));
+            harmony.InstallPatch(AccessTools.Method(typeof(LongEventHandler), nameof(LongEventHandler.LongEventsOnGUI)), postfix: new HarmonyMethod(typeof(LoadingBanner), nameof(DrawPanel)));
             MainMenu.Then(Hide);
         }
 
@@ -45,8 +45,8 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(size, postfix: new HarmonyMethod(typeof(LoadingBanner), nameof(AddSectionHeight)));
-            harmony.Patch(contents, postfix: new HarmonyMethod(typeof(LoadingBanner), nameof(DrawInLoadingProgress)));
+            harmony.InstallPatch(size, postfix: new HarmonyMethod(typeof(LoadingBanner), nameof(AddSectionHeight)));
+            harmony.InstallPatch(contents, postfix: new HarmonyMethod(typeof(LoadingBanner), nameof(DrawInLoadingProgress)));
             insideLoadingProgress = true;
         }
 

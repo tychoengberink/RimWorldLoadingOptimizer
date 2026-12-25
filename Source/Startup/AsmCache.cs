@@ -22,10 +22,10 @@ namespace RimWorldLoadingOptimizer
         {
             AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
             var getAssemblies = AccessTools.Method(typeof(AppDomain), nameof(AppDomain.GetAssemblies), Type.EmptyTypes);
-            harmony.Patch(getAssemblies, prefix: new HarmonyMethod(typeof(AsmCache), nameof(ListPrefix)) { priority = Priority.First });
+            harmony.InstallPatch(getAssemblies, prefix: new HarmonyMethod(typeof(AsmCache), nameof(ListPrefix)) { priority = Priority.First });
             var runtimeAssembly = typeof(Assembly).Assembly.GetType("System.Reflection.RuntimeAssembly");
             var fullName = AccessTools.PropertyGetter(runtimeAssembly, nameof(Assembly.FullName));
-            harmony.Patch(fullName, prefix: new HarmonyMethod(typeof(AsmCache), nameof(NamePrefix)), postfix: new HarmonyMethod(typeof(AsmCache), nameof(NamePostfix)));
+            harmony.InstallPatch(fullName, prefix: new HarmonyMethod(typeof(AsmCache), nameof(NamePrefix)), postfix: new HarmonyMethod(typeof(AsmCache), nameof(NamePostfix)));
             MainMenu.UnpatchAfterStartup(getAssemblies);
             MainMenu.UnpatchAfterStartup(fullName);
             MainMenu.Then(() => AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad);

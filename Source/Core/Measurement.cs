@@ -173,14 +173,18 @@ namespace RimWorldLoadingOptimizer
             featuresOff = off;
             modStart = DateTime.Now;
             _ = ProcessStart;
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ApplyPatches)),
+            harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ApplyPatches)),
                 prefix: new HarmonyMethod(typeof(Measurement), nameof(PatchingStart)),
                 finalizer: new HarmonyMethod(typeof(Measurement), nameof(PatchingEnd)));
             MainMenu.Then(OnMainMenu);
-            harmony.Patch(AccessTools.Method(typeof(SavedGameLoaderNow), nameof(SavedGameLoaderNow.LoadGameFromSaveFileNow)),
+#if RW17
+            MainMenu.GameStarting += OnGameStart;
+#else
+            harmony.InstallPatch(AccessTools.Method(typeof(SavedGameLoaderNow), nameof(SavedGameLoaderNow.LoadGameFromSaveFileNow)),
                 prefix: new HarmonyMethod(typeof(Measurement), nameof(OnGameStart)));
-            harmony.Patch(AccessTools.Method(typeof(Game), nameof(Game.InitNewGame)),
+            harmony.InstallPatch(AccessTools.Method(typeof(Game), nameof(Game.InitNewGame)),
                 prefix: new HarmonyMethod(typeof(Measurement), nameof(OnGameStart)));
+#endif
         }
 
         public static void PatchingStart()
@@ -251,6 +255,12 @@ namespace RimWorldLoadingOptimizer
             var memory = (peakMb > 0 ? $", peak memory {peakMb:N0} MB" : "") + (workingMb > 0 ? $", {workingMb:N0} MB {(straightIntoGame ? "at that moment" : "at the main menu")}" : "");
             var reached = straightIntoGame ? "startup finished (went straight into a game, no main menu) at" : "main menu reached at";
             RLOLog.Message($"{reached} {seconds:F1} s ({Duration(seconds)}) {from} (RimWorld Loading Optimizer {mode}, XML patching {patchSeconds:F1} s, {StartKind(cold)}{memory})");
+#if RW17
+            var gc = GC.GetGCMemoryInfo();
+            var collector = System.Runtime.GCSettings.IsServerGC ? "server" : "workstation";
+            var heaps = GC.GetConfigurationVariables().TryGetValue("HeapCount", out var count) ? count : "unknown";
+            RLOLog.Message($"GC at startup: {collector}, {heaps} heap(s), managed {GC.GetTotalMemory(false) >> 20} MB, committed at last GC {gc.TotalCommittedBytes >> 20} MB, GC pauses {GC.GetTotalPauseDuration().TotalSeconds:F2} s");
+#endif
             AppendCsv(mode, seconds, patchSeconds, cold, peakMb, workingMb);
             WriteHtml();
             if (straightIntoGame)
@@ -280,7 +290,11 @@ namespace RimWorldLoadingOptimizer
                 var off = persisted.measureOffSeconds;
                 var saved = off - seconds;
                 var percent = off > 0 ? saved / off * 100 : 0;
+#if RW17
+                var fair = persisted.measureOffCold == (cold || XmlCache.Used);
+#else
                 var fair = persisted.measureOffCold == cold;
+#endif
                 var peakMemory = persisted.measureOffPeakMb > 0 && peakMb > 0 ? $"\nPeak memory: {persisted.measureOffPeakMb:N0} MB off, {peakMb:N0} MB on." : "";
                 var warning = fair ? "" : "\n\nWarning: one start used an XML cache and the other did not, for example because a mod updated in between. This comparison is not fair; measure again.";
                 var change = saved >= 0 ? $"{Duration(saved)} faster ({percent:F0}%)" : $"{Duration(-saved)} slower ({-percent:F0}%)";

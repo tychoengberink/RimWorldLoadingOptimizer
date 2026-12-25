@@ -29,14 +29,14 @@ namespace RimWorldLoadingOptimizer
             var callAll = AccessTools.Method(typeof(StaticConstructorOnStartupUtility), nameof(StaticConstructorOnStartupUtility.CallAll));
             if (callAll != null)
             {
-                harmony.Patch(callAll, prefix: new HarmonyMethod(typeof(EarlyModSupport), nameof(BeforeStaticConstructors)) { priority = Priority.First });
+                harmony.InstallPatch(callAll, prefix: new HarmonyMethod(typeof(EarlyModSupport), nameof(BeforeStaticConstructors)) { priority = Priority.First });
             }
             LongEventHandler.ExecuteWhenFinished(() =>
             {
                 var interject = AccessTools.Method(AccessTools.TypeByName("ilyvion.LoadingProgress.StaticConstructorOnStartupUtilityReplacement"), "Interject");
                 if (interject != null && On("loadingprogress"))
                 {
-                    Try("Loading Progress hook", () => harmony.Patch(interject, prefix: new HarmonyMethod(typeof(EarlyModSupport), nameof(BeforeStaticConstructors)) { priority = Priority.First }));
+                    Try("Loading Progress hook", () => harmony.InstallPatch(interject, prefix: new HarmonyMethod(typeof(EarlyModSupport), nameof(BeforeStaticConstructors)) { priority = Priority.First }));
                 }
             });
             Try("What's That Mod", On("whatsthatmod"), () => WtmPatchScan.InstallEarly(harmony));

@@ -46,10 +46,10 @@ namespace RimWorldLoadingOptimizer
                 {
                     continue;
                 }
-                harmony.Patch(method, transpiler: transpiler);
+                harmony.InstallPatch(method, transpiler: transpiler);
                 patchedMethods++;
             }
-            harmony.Patch(entry, prefix: new HarmonyMethod(typeof(RrssRecipes), nameof(Begin)), finalizer: new HarmonyMethod(typeof(RrssRecipes), nameof(End)));
+            harmony.InstallPatch(entry, prefix: new HarmonyMethod(typeof(RrssRecipes), nameof(Begin)), finalizer: new HarmonyMethod(typeof(RrssRecipes), nameof(End)));
             installed = 1;
         }
 

@@ -70,7 +70,7 @@ namespace RimWorldLoadingOptimizer
             }
             if (buffers)
             {
-                harmony.Patch(loadDds, prefix: new HarmonyMethod(typeof(DdsPrefetch), nameof(GraphicsSettingsPrefix)),
+                harmony.InstallPatch(loadDds, prefix: new HarmonyMethod(typeof(DdsPrefetch), nameof(GraphicsSettingsPrefix)),
                     transpiler: new HarmonyMethod(typeof(DdsPrefetch), nameof(GraphicsSettingsTranspiler)),
                     finalizer: new HarmonyMethod(typeof(DdsPrefetch), nameof(GraphicsSettingsFinalizer)));
             }
@@ -88,12 +88,12 @@ namespace RimWorldLoadingOptimizer
             }
             if (vanillaDds != null)
             {
-                harmony.Patch(vanillaDds, prefix: new HarmonyMethod(typeof(DdsPrefetch), nameof(VanillaDdsPrefix)));
+                harmony.InstallPatch(vanillaDds, prefix: new HarmonyMethod(typeof(DdsPrefetch), nameof(VanillaDdsPrefix)));
             }
             var reloadContent = AccessTools.Method(typeof(ModContentPack), "ReloadContentInt");
             if (reloadContent != null)
             {
-                harmony.Patch(reloadContent, prefix: new HarmonyMethod(typeof(DdsPrefetch), nameof(ReloadContentPrefix)));
+                harmony.InstallPatch(reloadContent, prefix: new HarmonyMethod(typeof(DdsPrefetch), nameof(ReloadContentPrefix)));
             }
             RLOMod.StartAfterPatching("DDS prefetch", () => new Thread(() => Start(mods)) { IsBackground = true, Name = "RLO DDS scan" }.Start());
         }

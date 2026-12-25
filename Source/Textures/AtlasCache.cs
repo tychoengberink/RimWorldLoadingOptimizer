@@ -112,23 +112,23 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
 #endif
-            harmony.Patch(AccessTools.Method(typeof(GlobalTextureAtlasManager), nameof(GlobalTextureAtlasManager.BakeStaticAtlases)),
+            harmony.InstallPatch(AccessTools.Method(typeof(GlobalTextureAtlasManager), nameof(GlobalTextureAtlasManager.BakeStaticAtlases)),
                 prefix: new HarmonyMethod(typeof(AtlasCache), nameof(BakeAllPrefix)) { priority = Priority.First },
                 postfix: new HarmonyMethod(typeof(AtlasCache), nameof(BakeAllPostfix)) { priority = Priority.Last });
-            harmony.Patch(AccessTools.Method(typeof(StaticTextureAtlas), nameof(StaticTextureAtlas.Bake)),
+            harmony.InstallPatch(AccessTools.Method(typeof(StaticTextureAtlas), nameof(StaticTextureAtlas.Bake)),
                 prefix: new HarmonyMethod(typeof(AtlasCache), nameof(BakePrefix)),
                 postfix: new HarmonyMethod(typeof(AtlasCache), nameof(BakePostfix)),
                 finalizer: new HarmonyMethod(typeof(AtlasCache), nameof(BakeFinalizer)));
-            harmony.Patch(AccessTools.Method(typeof(StaticTextureAtlas), "ApplyTextureCompression"),
+            harmony.InstallPatch(AccessTools.Method(typeof(StaticTextureAtlas), "ApplyTextureCompression"),
                 postfix: new HarmonyMethod(typeof(AtlasCache), nameof(CompressPostfix)) { priority = Priority.Last });
             var resourcesLoad = AccessTools.Method(typeof(Resources), nameof(Resources.Load), new[] { typeof(string), typeof(Type) });
             var bundleLoad = AccessTools.Method(typeof(AssetBundle), nameof(AssetBundle.LoadAsset), new[] { typeof(string), typeof(Type) });
             var bundleOpen = AccessTools.Method(typeof(AssetBundle), nameof(AssetBundle.LoadFromFile), new[] { typeof(string) });
             if (resourcesLoad != null && bundleLoad != null && bundleOpen != null)
             {
-                harmony.Patch(resourcesLoad, postfix: new HarmonyMethod(typeof(AtlasCache), nameof(ResourceLoaded)));
-                harmony.Patch(bundleLoad, postfix: new HarmonyMethod(typeof(AtlasCache), nameof(BundleAssetLoaded)));
-                harmony.Patch(bundleOpen, postfix: new HarmonyMethod(typeof(AtlasCache), nameof(BundleOpened)));
+                harmony.InstallPatch(resourcesLoad, postfix: new HarmonyMethod(typeof(AtlasCache), nameof(ResourceLoaded)));
+                harmony.InstallPatch(bundleLoad, postfix: new HarmonyMethod(typeof(AtlasCache), nameof(BundleAssetLoaded)));
+                harmony.InstallPatch(bundleOpen, postfix: new HarmonyMethod(typeof(AtlasCache), nameof(BundleOpened)));
                 MainMenu.UnpatchAfterStartup(resourcesLoad);
                 MainMenu.UnpatchAfterStartup(bundleLoad);
                 MainMenu.UnpatchAfterStartup(bundleOpen);

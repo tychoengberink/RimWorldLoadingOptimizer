@@ -58,6 +58,13 @@ namespace RimWorldLoadingOptimizer
 #if RW17
         private static bool Available(AssemblyName reference)
         {
+            if (available.Count == 0)
+            {
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    available[assembly.GetName().Name ?? ""] = true;
+                }
+            }
             var name = Redirected(reference.Name);
             if (!available.TryGetValue(name, out var result))
             {

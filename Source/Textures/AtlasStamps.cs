@@ -54,8 +54,8 @@ namespace RimWorldLoadingOptimizer
                 RLOLog.Detail("atlas source stamps: the game's atlas build queue was not found. This speedup is skipped and the original code runs; nothing is broken.");
                 return;
             }
-            harmony.Patch(bake, prefix: new HarmonyMethod(typeof(AtlasStamps), nameof(BakePrefix)), finalizer: new HarmonyMethod(typeof(AtlasStamps), nameof(BakeFinalizer)));
-            harmony.Patch(stampMethod, prefix: new HarmonyMethod(typeof(AtlasStamps), nameof(StampPrefix)));
+            harmony.InstallPatch(bake, prefix: new HarmonyMethod(typeof(AtlasStamps), nameof(BakePrefix)), finalizer: new HarmonyMethod(typeof(AtlasStamps), nameof(BakeFinalizer)));
+            harmony.InstallPatch(stampMethod, prefix: new HarmonyMethod(typeof(AtlasStamps), nameof(StampPrefix)));
             MainMenu.UnpatchAfterStartup(bake);
             MainMenu.UnpatchAfterStartup(stampMethod);
             StartupPhaseFixes.Reports.Add(Stats);

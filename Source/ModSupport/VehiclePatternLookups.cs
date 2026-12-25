@@ -20,7 +20,7 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(recache, transpiler: new HarmonyMethod(typeof(VehiclePatternLookups), nameof(Transpiler)));
+            harmony.InstallPatch(recache, transpiler: new HarmonyMethod(typeof(VehiclePatternLookups), nameof(Transpiler)));
             LateModSupport.Reports.Add(() => "Vehicle Framework pattern lookups: PatternDef.RecacheTextures redirected to RLO's texture lookup");
         }
 

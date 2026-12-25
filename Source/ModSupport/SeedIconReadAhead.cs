@@ -83,8 +83,8 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(tryLoad, transpiler: new HarmonyMethod(typeof(SeedIconReadAhead), nameof(ReadTranspiler)));
-            harmony.Patch(engineLoad, transpiler: new HarmonyMethod(typeof(SeedIconReadAhead), nameof(DecodeTranspiler)));
+            harmony.InstallPatch(tryLoad, transpiler: new HarmonyMethod(typeof(SeedIconReadAhead), nameof(ReadTranspiler)));
+            harmony.InstallPatch(engineLoad, transpiler: new HarmonyMethod(typeof(SeedIconReadAhead), nameof(DecodeTranspiler)));
             if (readRedirected != 1 || decodeRedirected != 1)
             {
                 harmony.Unpatch(tryLoad, HarmonyPatchType.Transpiler, harmony.Id);
@@ -92,8 +92,8 @@ namespace RimWorldLoadingOptimizer
                 RLOLog.Detail($"{Feature}: the file read and decode calls were not found as expected ({readRedirected} and {decodeRedirected} of 1). This speedup is skipped and the original code runs; nothing is broken.");
                 return;
             }
-            harmony.Patch(preResolve, postfix: new HarmonyMethod(typeof(SeedIconReadAhead), nameof(Begin)) { priority = Priority.Last });
-            harmony.Patch(applyAll, postfix: new HarmonyMethod(typeof(SeedIconReadAhead), nameof(Finish)));
+            harmony.InstallPatch(preResolve, postfix: new HarmonyMethod(typeof(SeedIconReadAhead), nameof(Begin)) { priority = Priority.Last });
+            harmony.InstallPatch(applyAll, postfix: new HarmonyMethod(typeof(SeedIconReadAhead), nameof(Finish)));
             MainMenu.UnpatchAfterStartup(preResolve);
             MainMenu.UnpatchAfterStartup(tryLoad);
             MainMenu.UnpatchAfterStartup(engineLoad);
@@ -167,7 +167,7 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             queue = made;
-            made.Start(Math.Max(1, Math.Min(3, Environment.ProcessorCount / 4)), "RLO seed icon read-ahead");
+            made.Start(Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2)), "RLO seed icon read-ahead");
         }
 
         private static Entry Make(string path)

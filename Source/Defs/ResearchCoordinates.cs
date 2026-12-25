@@ -34,8 +34,12 @@ namespace RimWorldLoadingOptimizer
             y = AccessTools.FieldRefAccess<ResearchProjectDef, float>(yField);
             clamp = AccessTools.MethodDelegate<Action<ResearchProjectDef>>(clampMethod);
             check = new SelfCheck(Feature, VersionCheck.Code(method, clampMethod), 1);
+#if RW17
+            guard = !DevSwitches.NoResearchNeighbors ? new Fingerprint.Guard(method, clampMethod) : new Fingerprint.Guard(method);
+#else
             guard = new Fingerprint.Guard(method);
-            harmony.Patch(method, prefix: new HarmonyMethod(typeof(ResearchCoordinates), nameof(Prefix)), postfix: new HarmonyMethod(typeof(ResearchCoordinates), nameof(Postfix)));
+#endif
+            harmony.InstallPatch(method, prefix: new HarmonyMethod(typeof(ResearchCoordinates), nameof(Prefix)), postfix: new HarmonyMethod(typeof(ResearchCoordinates), nameof(Postfix)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 
@@ -98,6 +102,16 @@ namespace RimWorldLoadingOptimizer
 
         private static bool Relax(List<ResearchProjectDef> group)
         {
+#if RW17
+            ResearchNeighbors neighbors = null;
+            if (!DevSwitches.NoResearchNeighbors && group.Count >= 64 && group.Count <= 16384 &&
+                new HashSet<ResearchProjectDef>(group, ReferenceEqualityComparer.Instance).Count == group.Count &&
+                group.TrueForAll(p => float.IsFinite(x(p)) && float.IsFinite(y(p))))
+            {
+                neighbors = new ResearchNeighbors(group.Count);
+                for (var k = 0; k < group.Count; k++) neighbors.Add(k, x(group[k]), y(group[k]));
+            }
+#endif
             var passes = 0;
             while (true)
             {
@@ -107,6 +121,13 @@ namespace RimWorldLoadingOptimizer
                     var a = group[i];
                     for (var j = 0; j < group.Count; j++)
                     {
+#if RW17
+                        if (neighbors != null)
+                        {
+                            j = neighbors.Next(j, x(a), y(a));
+                            if (j >= group.Count) break;
+                        }
+#endif
                         var b = group[j];
                         if (a == b)
                         {
@@ -117,6 +138,10 @@ namespace RimWorldLoadingOptimizer
                             continue;
                         }
                         moved = true;
+#if RW17
+                        neighbors?.Remove(i, x(a), y(a));
+                        neighbors?.Remove(j, x(b), y(b));
+#endif
                         if (x(a) <= x(b))
                         {
                             x(a) -= 0.1f;
@@ -143,6 +168,10 @@ namespace RimWorldLoadingOptimizer
                         y(b) -= 0.001f;
                         clamp(a);
                         clamp(b);
+#if RW17
+                        neighbors?.Add(i, x(a), y(a));
+                        neighbors?.Add(j, x(b), y(b));
+#endif
                     }
                 }
                 if (!moved)

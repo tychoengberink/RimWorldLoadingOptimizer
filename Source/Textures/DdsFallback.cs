@@ -17,7 +17,7 @@ namespace RimWorldLoadingOptimizer
 
         public static void Install(Harmony harmony)
         {
-            harmony.Patch(AccessTools.Method(typeof(ModDdsLoader), nameof(ModDdsLoader.TryLoadDds)),
+            harmony.InstallPatch(AccessTools.Method(typeof(ModDdsLoader), nameof(ModDdsLoader.TryLoadDds)),
                 finalizer: new HarmonyMethod(typeof(DdsFallback), nameof(Finalizer)));
         }
 

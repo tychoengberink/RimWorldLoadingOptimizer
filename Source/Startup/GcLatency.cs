@@ -11,27 +11,40 @@ namespace RimWorldLoadingOptimizer
         private static double setAt;
         private static string outcome = "not changed";
 
-        private static void PassOnServerGc()
+        internal static int ServerHeaps(long availableBytes, int processors)
         {
-            if (GCSettings.IsServerGC || Environment.GetEnvironmentVariable("DOTNET_gcServer") != null || Environment.GetEnvironmentVariable("COMPlus_gcServer") != null)
+            if (availableBytes < 15L << 30 || processors < 4)
+            {
+                return 0;
+            }
+            // Each server heap has its own allocation budget. Keep parallel collection
+            // without multiplying that budget by eight on memory-constrained machines.
+            int limit = availableBytes < (32L << 30) ? 4 : 8;
+            return Math.Min(limit, processors / 2);
+        }
+
+        internal static void PassOnServerGc(bool server, long availableBytes, int processors)
+        {
+            if (server || RestartVariables.Get("DOTNET_gcServer") != null || RestartVariables.Get("COMPlus_gcServer") != null)
             {
                 return;
             }
-            if (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes < 15L << 30 || Environment.ProcessorCount < 4)
+            var heaps = ServerHeaps(availableBytes, processors);
+            if (heaps == 0)
             {
                 return;
             }
-            Environment.SetEnvironmentVariable("DOTNET_gcServer", "1");
-            if (Environment.GetEnvironmentVariable("DOTNET_GCHeapCount") == null)
+            RestartVariables.Set("DOTNET_gcServer", "1");
+            if (RestartVariables.Get("DOTNET_GCHeapCount") == null && RestartVariables.Get("COMPlus_GCHeapCount") == null)
             {
-                Environment.SetEnvironmentVariable("DOTNET_GCHeapCount", Math.Min(8, Environment.ProcessorCount / 2).ToString("X"));
+                RestartVariables.Set("DOTNET_GCHeapCount", heaps.ToString("X"));
             }
             RLOLog.Detail("GC mode: this process runs the workstation GC; if the game restarts itself (a mod list change, or a mod that restarts the game), the restarted game uses the server GC, which collects on several cores");
         }
 
         public static void Install()
         {
-            PassOnServerGc();
+            PassOnServerGc(GCSettings.IsServerGC, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Environment.ProcessorCount);
             var mode = GCSettings.LatencyMode;
             if (mode != GCLatencyMode.Interactive)
             {
@@ -43,6 +56,7 @@ namespace RimWorldLoadingOptimizer
             GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
             if (GCSettings.LatencyMode != GCLatencyMode.SustainedLowLatency)
             {
+                GCSettings.LatencyMode = mode;
                 outcome = $"the runtime kept {GCSettings.LatencyMode}";
                 RLOLog.Detail($"GC latency: the runtime did not accept SustainedLowLatency and stays at {GCSettings.LatencyMode}");
                 StartupPhaseFixes.Reports.Add(Stats);

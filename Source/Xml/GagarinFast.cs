@@ -18,7 +18,7 @@ namespace RimWorldLoadingOptimizer
         private static bool reusePatches, installed, loadPatched;
         private static MethodInfo loadMethod;
         private static bool dummyAssetNeeded;
-        [ThreadStatic] private static bool bypass;
+        [ThreadStatic] internal static bool bypass;
         [ThreadStatic] private static ModContentPack loadingPatchesOf;
         private static bool collecting;
         private static readonly Dictionary<ModContentPack, LoadableXmlAsset[]> parsedPatches = new Dictionary<ModContentPack, LoadableXmlAsset[]>();
@@ -56,24 +56,24 @@ namespace RimWorldLoadingOptimizer
             {
                 if (missileGirl)
                 {
-                    harmony.Patch(loadModXml, postfix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadGagarinOnce)) { priority = Priority.First });
+                    harmony.InstallPatch(loadModXml, postfix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadGagarinOnce)) { priority = Priority.First });
                 }
             }
             else
             {
-                harmony.Patch(loadModXml,
+                harmony.InstallPatch(loadModXml,
                     prefix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadModXMLPrefix)) { priority = Priority.First },
                     postfix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadModXMLPostfix)) { priority = Priority.Last });
             }
             if (reusePatches)
             {
-                harmony.Patch(AccessTools.Method(typeof(ModContentPack), "LoadPatches"),
+                harmony.InstallPatch(AccessTools.Method(typeof(ModContentPack), "LoadPatches"),
                     prefix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadPatchesPrefix)),
                     finalizer: new HarmonyMethod(typeof(GagarinFast), nameof(LoadPatchesFinalizer)));
-                harmony.Patch(AccessTools.Method(typeof(DirectXmlLoader), nameof(DirectXmlLoader.XmlAssetsInModFolder)),
+                harmony.InstallPatch(AccessTools.Method(typeof(DirectXmlLoader), nameof(DirectXmlLoader.XmlAssetsInModFolder)),
                     prefix: new HarmonyMethod(typeof(GagarinFast), nameof(AssetsPrefix)) { priority = Priority.First },
                     postfix: new HarmonyMethod(typeof(GagarinFast), nameof(AssetsPostfix)) { priority = Priority.Last });
-                harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ErrorCheckPatches)),
+                harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ErrorCheckPatches)),
                     postfix: new HarmonyMethod(typeof(GagarinFast), nameof(DropUnused)));
             }
             installed = true;
@@ -140,7 +140,7 @@ namespace RimWorldLoadingOptimizer
 #if RW17
             parallelRead = RLOMod.Settings.Supports("missilegirl", "threads") ? ParallelReadUsable(code) : Note("switched off in Mod Settings");
 #endif
-            harmony.Patch(loadMethod, prefix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadStart)), postfix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadEnd)),
+            harmony.InstallPatch(loadMethod, prefix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadStart)), postfix: new HarmonyMethod(typeof(GagarinFast), nameof(LoadEnd)),
                 transpiler: new HarmonyMethod(typeof(GagarinFast), nameof(LoadTranspiler)));
         }
 
@@ -599,6 +599,18 @@ namespace RimWorldLoadingOptimizer
             }
         }
 
+        internal static bool Same(LoadableXmlAsset[] fresh, LoadableXmlAsset[] stored)
+        {
+            var same = fresh.Length == stored.Length;
+            for (var i = 0; same && i < fresh.Length; i++)
+            {
+                same = fresh[i].FullFilePath == stored[i].FullFilePath && fresh[i].mod == stored[i].mod
+                    && (fresh[i].xmlDoc == null) == (stored[i].xmlDoc == null)
+                    && (fresh[i].xmlDoc == null || fresh[i].xmlDoc.OuterXml == stored[i].xmlDoc.OuterXml);
+            }
+            return same;
+        }
+
         private static LoadableXmlAsset[] VerifyPatches(ModContentPack mod, LoadableXmlAsset[] stored)
         {
             LoadableXmlAsset[] fresh;
@@ -611,13 +623,7 @@ namespace RimWorldLoadingOptimizer
             {
                 bypass = false;
             }
-            var same = fresh.Length == stored.Length;
-            for (var i = 0; same && i < fresh.Length; i++)
-            {
-                same = fresh[i].FullFilePath == stored[i].FullFilePath && fresh[i].mod == stored[i].mod
-                    && (fresh[i].xmlDoc == null) == (stored[i].xmlDoc == null)
-                    && (fresh[i].xmlDoc == null || fresh[i].xmlDoc.OuterXml == stored[i].xmlDoc.OuterXml);
-            }
+            var same = Same(fresh, stored);
             patchCheck.Report(same, $"patch files of {mod.PackageId}");
             if (!same)
             {

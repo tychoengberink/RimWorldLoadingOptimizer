@@ -10,7 +10,7 @@ namespace RimWorldLoadingOptimizer
 {
     public static class JitProfile
     {
-        private const int PerProfile = 500;
+        private const int PerProfile = 1000;
         private const int Limit = 16384;
         private const uint HeaderRecord = 0x01000040;
 
@@ -57,6 +57,10 @@ namespace RimWorldLoadingOptimizer
                 if (!UnityData.IsInMainThread)
                 {
                     loader = JitInfo.GetCompilationTime(true);
+                }
+                if (next >= 3 && next <= 5 || next == 10)
+                {
+                    return;
                 }
                 phase = next;
                 constructors = 0;

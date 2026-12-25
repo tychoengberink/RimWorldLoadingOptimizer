@@ -74,6 +74,8 @@ namespace RimWorldLoadingOptimizer
         [ThreadStatic] private static Pending resolving;
         [ThreadStatic] private static Dry dry;
 
+        public static bool Installed => patcher != null;
+
         public static void Install(Harmony harmony)
         {
             var asm = typeof(Harmony).Assembly;
@@ -169,9 +171,9 @@ namespace RimWorldLoadingOptimizer
                 RLOLog.Detail($"{Feature}: the list from the last start could not be read ({e.Message}); every replacement is built right away this start");
             }
             HarmonyMethod H(string name) => new HarmonyMethod(typeof(HarmonyLazy), name);
-            harmony.Patch(wrapper, prefix: H(nameof(WrapperPrefix)), postfix: H(nameof(WrapperPostfix)));
-            harmony.Patch(create, postfix: H(nameof(CreatePostfix)));
-            harmony.Patch(getPatchInfo, prefix: H(nameof(ReadPrefix)));
+            harmony.InstallPatch(wrapper, prefix: H(nameof(WrapperPrefix)), postfix: H(nameof(WrapperPostfix)));
+            harmony.InstallPatch(create, postfix: H(nameof(CreatePostfix)));
+            harmony.InstallPatch(getPatchInfo, prefix: H(nameof(ReadPrefix)));
             MainMenu.Then(Save);
             patcher = harmony;
             MainMenu.Then(StartIdle);
@@ -183,7 +185,7 @@ namespace RimWorldLoadingOptimizer
             idleTarget = AccessTools.Method(typeof(Root_Entry), nameof(Root_Entry.Update));
             if (stubs > 0 && idleTarget != null && IdleMs > 0)
             {
-                patcher.Patch(idleTarget, postfix: new HarmonyMethod(typeof(HarmonyLazy), nameof(Idle)));
+                patcher.InstallPatch(idleTarget, postfix: new HarmonyMethod(typeof(HarmonyLazy), nameof(Idle)));
             }
         }
 

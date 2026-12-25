@@ -45,8 +45,8 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             check = new SelfCheck("Recipe index", VersionCheck.Code(getter));
-            harmony.Patch(getter, prefix: new HarmonyMethod(typeof(RecipeIndex), nameof(Prefix)));
-            harmony.Patch(AccessTools.Method(typeof(PlayDataLoader), nameof(PlayDataLoader.ClearAllPlayData)),
+            harmony.InstallPatch(getter, prefix: new HarmonyMethod(typeof(RecipeIndex), nameof(Prefix)));
+            harmony.InstallPatch(AccessTools.Method(typeof(PlayDataLoader), nameof(PlayDataLoader.ClearAllPlayData)),
                 postfix: new HarmonyMethod(typeof(RecipeIndex), nameof(Reset)));
             if (RLOMod.Running("sarg.alphaimplants") != null)
             {

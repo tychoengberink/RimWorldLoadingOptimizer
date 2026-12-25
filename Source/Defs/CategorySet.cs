@@ -52,7 +52,7 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(AccessTools.PropertyGetter(typeof(ThingCategoryDef), nameof(ThingCategoryDef.DescendantThingDefs)),
+            harmony.InstallPatch(AccessTools.PropertyGetter(typeof(ThingCategoryDef), nameof(ThingCategoryDef.DescendantThingDefs)),
                 postfix: new HarmonyMethod(typeof(CategorySet), nameof(Postfix)) { priority = Priority.Last });
             installed = true;
         }

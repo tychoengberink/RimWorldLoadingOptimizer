@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HarmonyLib;
 using Verse;
@@ -40,7 +41,7 @@ namespace RimWorldLoadingOptimizer
             check = new SelfCheck("Def type name lookups", VersionCheck.Code(raw, AccessTools.EnumeratorMoveNext(getter)));
             allActive = AccessTools.MethodDelegate<Func<IEnumerable<Assembly>>>(getter);
             original = AccessTools.MethodDelegate<Func<string, Type>>((MethodInfo)raw);
-            harmony.Patch(raw, prefix: new HarmonyMethod(typeof(TypeNameIndex), nameof(Prefix)));
+            harmony.InstallPatch(raw, prefix: new HarmonyMethod(typeof(TypeNameIndex), nameof(Prefix)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 
@@ -85,6 +86,9 @@ namespace RimWorldLoadingOptimizer
         private static List<ModContentPack> stampMods;
         private static int[] stampCounts;
 
+#if RW17
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
         private static bool SameMods()
         {
             var mods = LoadedModManager.RunningModsListForReading;
@@ -133,7 +137,15 @@ namespace RimWorldLoadingOptimizer
             return i == a.Length - 1 && a[i] == typeof(object).Assembly;
         }
 
-        private static readonly Dictionary<Assembly, Dictionary<string, (Type type, bool ambiguous)>> perAssembly = new Dictionary<Assembly, Dictionary<string, (Type, bool)>>();
+        private static Dictionary<Assembly, Dictionary<string, (Type type, bool ambiguous)>> perAssembly = new Dictionary<Assembly, Dictionary<string, (Type, bool)>>();
+
+        public static void Release()
+        {
+            lock (gate)
+            {
+                perAssembly = new Dictionary<Assembly, Dictionary<string, (Type, bool)>>();
+            }
+        }
 
         private static Dictionary<string, (Type type, bool ambiguous)> Local(Assembly assembly)
         {
@@ -295,12 +307,12 @@ namespace RimWorldLoadingOptimizer
             int[] skipped;
             lock (gate)
             {
-                if (!SameMods() && !IsCurrentOrder(order))
-                {
-                    Build(CurrentOrder());
-                }
                 if (!SameMods())
                 {
+                    if (!IsCurrentOrder(order))
+                    {
+                        Build(CurrentOrder());
+                    }
                     Stamp();
                 }
                 assemblies = order;

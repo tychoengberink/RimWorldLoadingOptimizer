@@ -70,7 +70,7 @@ namespace RimWorldLoadingOptimizer
             duplicateTexture = AccessTools.MethodDelegate<Func<Texture2D, Texture2D>>(duplicate);
             watched = PatchProcessor.ReadMethodBody(duplicate).Select(p => p.Value).OfType<MethodBase>().Append(duplicate).Append(Encode).Distinct().ToList();
             cachePath = Path.Combine(GenFilePaths.SaveDataFolderPath, "RimWorldLoadingOptimizer", "alienworlds-presets.txt");
-            harmony.Patch(refresh,
+            harmony.InstallPatch(refresh,
                 prefix: new HarmonyMethod(typeof(AlienWorldsPresets), nameof(Before)),
                 finalizer: new HarmonyMethod(typeof(AlienWorldsPresets), nameof(After)),
                 transpiler: new HarmonyMethod(typeof(AlienWorldsPresets), nameof(Transpiler)));

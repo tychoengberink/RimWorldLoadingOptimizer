@@ -22,7 +22,7 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(target, transpiler: new HarmonyMethod(typeof(FrameBudget), nameof(Transpiler)));
+            harmony.InstallPatch(target, transpiler: new HarmonyMethod(typeof(FrameBudget), nameof(Transpiler)));
             StartupPhaseFixes.Reports.Add(() => $"frame budget: {Replaced} constant(s) replaced, {Startup:F2} s per frame until the main menu");
         }
 

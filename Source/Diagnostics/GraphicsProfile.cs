@@ -41,7 +41,7 @@ namespace RimWorldLoadingOptimizer
             roots.AddRange(AccessTools.GetDeclaredMethods(typeof(SongDef)).Where(m => m.Name.StartsWith("<ResolveReferences>b__", StringComparison.Ordinal)));
             foreach (var root in roots.Where(r => r != null))
             {
-                harmony.Patch(root, prefix: new HarmonyMethod(typeof(GraphicsProfile), nameof(LambdaPrefix)), postfix: new HarmonyMethod(typeof(GraphicsProfile), nameof(LambdaPostfix)));
+                harmony.InstallPatch(root, prefix: new HarmonyMethod(typeof(GraphicsProfile), nameof(LambdaPrefix)), postfix: new HarmonyMethod(typeof(GraphicsProfile), nameof(LambdaPostfix)));
             }
             var targets = new List<MethodBase>
             {
@@ -86,8 +86,8 @@ namespace RimWorldLoadingOptimizer
             targets.Add(AccessTools.Method(typeof(ThingDef), nameof(ThingDef.HasComp), new[] { typeof(Type) }));
             targets.Add(AccessTools.Method(typeof(RaceProperties), nameof(RaceProperties.CanEverEat), new[] { typeof(ThingDef) }));
             targets.Add(AccessTools.PropertyGetter(typeof(ThingCategoryDef), nameof(ThingCategoryDef.DescendantThingDefs)));
-            harmony.Patch(AccessTools.Method(typeof(PlayDataLoader), "ResetStaticDataPre"), postfix: new HarmonyMethod(typeof(GraphicsProfile), nameof(ResolveStart)));
-            harmony.Patch(AccessTools.Method(typeof(RimWorld.DefGenerator), nameof(RimWorld.DefGenerator.GenerateImpliedDefs_PostResolve)), prefix: new HarmonyMethod(typeof(GraphicsProfile), nameof(ResolveEnd)));
+            harmony.InstallPatch(AccessTools.Method(typeof(PlayDataLoader), "ResetStaticDataPre"), postfix: new HarmonyMethod(typeof(GraphicsProfile), nameof(ResolveStart)));
+            harmony.InstallPatch(AccessTools.Method(typeof(RimWorld.DefGenerator), nameof(RimWorld.DefGenerator.GenerateImpliedDefs_PostResolve)), prefix: new HarmonyMethod(typeof(GraphicsProfile), nameof(ResolveEnd)));
             foreach (var type in typeof(Graphic).AllSubclasses().Concat(new[] { typeof(Graphic) }))
             {
                 targets.Add(AccessTools.DeclaredMethod(type, "Init", new[] { typeof(GraphicRequest) }));
@@ -97,7 +97,7 @@ namespace RimWorldLoadingOptimizer
             {
                 try
                 {
-                    harmony.Patch(target, prefix: new HarmonyMethod(typeof(GraphicsProfile), nameof(Enter)) { priority = Priority.First }, finalizer: new HarmonyMethod(typeof(GraphicsProfile), nameof(Leave)) { priority = Priority.Last });
+                    harmony.InstallPatch(target, prefix: new HarmonyMethod(typeof(GraphicsProfile), nameof(Enter)) { priority = Priority.First }, finalizer: new HarmonyMethod(typeof(GraphicsProfile), nameof(Leave)) { priority = Priority.Last });
                 }
                 catch (Exception e)
                 {

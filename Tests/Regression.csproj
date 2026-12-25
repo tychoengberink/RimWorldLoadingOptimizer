@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>RW17</DefineConstants>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Source/Core/ListVersion.cs" />
+    <Compile Include="../Source/Defs/FacilityScan.cs" />
+    <Compile Include="../Source/Defs/HospitalityCandidates.cs" />
+    <Compile Include="../Source/ModSupport/StatTemplateReader.cs" />
+    <Compile Include="../Source/Startup/GcLatency.cs" />
+    <Compile Include="../Source/Startup/CodeTiering.cs" />
+    <Compile Include="../Source/Startup/StartFile.cs" />
+    <Compile Include="../Source/Startup/RuntimeMemory.cs" />
+    <Compile Include="../Source/Startup/RestartSettings.cs" />
+    <Compile Include="../Source/Startup/RestartVariables.cs" />
+    <Compile Include="../Source/Startup/ModClassProgress.Needed.cs" />
+    <Compile Include="../Source/Defs/ResearchNeighbors.cs" />
+    <Compile Include="../Source/Core/MainMenu.cs" />
+    <Compile Include="../Source/Core/MemberReferences.cs" />
+    <Compile Include="../Source/Diagnostics/InstallTiming.cs" />
+    <Compile Include="../Source/Textures/AtlasHistory.cs" />
+    <Compile Include="../Source/Textures/AtlasPagePrefetch.cs" />
+    <Compile Include="../Source/Xml/NodeCopy.cs" />
+    <Compile Include="../Source/Xml/StartupSelectors.cs" />
+    <Compile Include="../Source/Xml/XPathLite.cs" />
+    <Compile Include="../Source/Xml/FastXPath*.cs" />
+    <Compile Include="../Source/Xml/PatchJournal.cs" />
+    <Compile Include="../Source/ModSupport/GiddyUpOffsets.Digest.cs" />
+    <Compile Include="../Source/Xml/XmlCache*.cs" />
+    <Compile Include="../Source/Core/PatchInstallation*.cs" />
+  </ItemGroup>
+</Project>

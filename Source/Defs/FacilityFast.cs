@@ -28,7 +28,7 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             check = new SelfCheck("Facility link lookup", VersionCheck.Code(target, getComp), 20);
-            harmony.Patch(target, prefix: new HarmonyMethod(typeof(FacilityFast), nameof(Prefix)) { priority = Priority.Low });
+            harmony.InstallPatch(target, prefix: new HarmonyMethod(typeof(FacilityFast), nameof(Prefix)) { priority = Priority.Low });
             StartupPhaseFixes.Reports.Add(Stats);
         }
 
@@ -48,33 +48,12 @@ namespace RimWorldLoadingOptimizer
             }
             var start = Stopwatch.GetTimestamp();
             calls++;
-            var result = new List<ThingDef>();
             var defs = DefDatabase<ThingDef>.AllDefsListForReading;
-            for (var i = 0; i < defs.Count; i++)
-            {
-                var comps = defs[i].comps;
-                CompProperties_AffectedByFacilities props = null;
-                for (var c = 0; c < comps.Count; c++)
-                {
-                    if (comps[c] is CompProperties_AffectedByFacilities found)
-                    {
-                        props = found;
-                        break;
-                    }
-                }
-                if (props == null || props.linkableFacilities == null)
-                {
-                    continue;
-                }
-                for (var j = 0; j < props.linkableFacilities.Count; j++)
-                {
-                    if (props.linkableFacilities[j] == parentDef)
-                    {
-                        result.Add(defs[i]);
-                        break;
-                    }
-                }
-            }
+#if RW17
+            var result = FacilityScan.Find(defs, parentDef);
+#else
+            var result = Scan(defs, parentDef);
+#endif
             if (DevSwitches.Verify || check.IsChecking)
             {
                 bypass = true;
@@ -103,6 +82,39 @@ namespace RimWorldLoadingOptimizer
             ticks += Stopwatch.GetTimestamp() - start;
             return false;
         }
+
+#if !RW17
+        private static List<ThingDef> Scan(List<ThingDef> defs, ThingDef parentDef)
+        {
+            var result = new List<ThingDef>();
+            for (var i = 0; i < defs.Count; i++)
+            {
+                var comps = defs[i].comps;
+                CompProperties_AffectedByFacilities props = null;
+                for (var c = 0; c < comps.Count; c++)
+                {
+                    if (comps[c] is CompProperties_AffectedByFacilities found)
+                    {
+                        props = found;
+                        break;
+                    }
+                }
+                if (props == null || props.linkableFacilities == null)
+                {
+                    continue;
+                }
+                for (var j = 0; j < props.linkableFacilities.Count; j++)
+                {
+                    if (props.linkableFacilities[j] == parentDef)
+                    {
+                        result.Add(defs[i]);
+                        break;
+                    }
+                }
+            }
+            return result;
+        }
+#endif
 
         public static string Stats() => $"facility link lookup: {calls} calls in {StartupPhaseFixes.Seconds(ticks):F2} s" + (guard?.Blocked == true ? " (left to vanilla: other patches present)" : "") + (DevSwitches.Verify ? $", verify mismatches {mismatches.Count}" : "");
     }

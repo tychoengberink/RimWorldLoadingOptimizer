@@ -62,7 +62,7 @@ namespace RimWorldLoadingOptimizer
                 VersionCheck.Skip(Feature, "Graphic_Appearances.Init no longer makes the one folder lookup this was written for");
                 return;
             }
-            harmony.Patch(init, prefix: new HarmonyMethod(typeof(AppearanceFolders), nameof(Clear)), finalizer: new HarmonyMethod(typeof(AppearanceFolders), nameof(ClearAfter)), transpiler: new HarmonyMethod(typeof(AppearanceFolders), nameof(Transpiler)));
+            harmony.InstallPatch(init, prefix: new HarmonyMethod(typeof(AppearanceFolders), nameof(Clear)), finalizer: new HarmonyMethod(typeof(AppearanceFolders), nameof(ClearAfter)), transpiler: new HarmonyMethod(typeof(AppearanceFolders), nameof(Transpiler)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 

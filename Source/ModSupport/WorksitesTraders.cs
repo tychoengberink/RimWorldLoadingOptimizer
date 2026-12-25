@@ -28,7 +28,7 @@ namespace RimWorldLoadingOptimizer
         public static void Install(Harmony harmony)
         {
             var loot = AccessTools.TypeByName("MiningOutpost.Loot.LootRarity");
-            if (loot == null)
+            if (loot == null || AccessTools.Method(loot, "ExcludeGenerator") != null)
             {
                 return;
             }
@@ -52,7 +52,7 @@ namespace RimWorldLoadingOptimizer
                 RLOLog.Detail($"{Feature}: the tome stock generator has its own tradeability check in this RimWorld version. This speedup is skipped and the original code runs; nothing is broken.");
                 return;
             }
-            harmony.Patch(count, transpiler: new HarmonyMethod(typeof(WorksitesTraders), nameof(Transpiler)), postfix: new HarmonyMethod(typeof(WorksitesTraders), nameof(CountPostfix)));
+            harmony.InstallPatch(count, transpiler: new HarmonyMethod(typeof(WorksitesTraders), nameof(Transpiler)), postfix: new HarmonyMethod(typeof(WorksitesTraders), nameof(CountPostfix)));
             if (redirected != 1)
             {
                 harmony.Unpatch(count, HarmonyPatchType.All, harmony.Id);
@@ -119,7 +119,7 @@ namespace RimWorldLoadingOptimizer
 
         private static bool Unpatched()
         {
-            var now = Time.frameCount;
+            var now = LongEventDrain.Frame;
             if (now != frame)
             {
                 frame = now;
