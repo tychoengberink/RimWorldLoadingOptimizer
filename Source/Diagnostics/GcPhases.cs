@@ -63,7 +63,7 @@ namespace RimWorldLoadingOptimizer
             }
             hooked = true;
             marks[1] = Take();
-            harmony.Patch(start, prefix: new HarmonyMethod(typeof(GcPhases), nameof(OnStart)));
+            harmony.InstallPatch(start, prefix: new HarmonyMethod(typeof(GcPhases), nameof(OnStart)));
             MainMenu.UnpatchAfterStartup(start);
             return true;
         }

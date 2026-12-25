@@ -37,7 +37,7 @@ namespace RimWorldLoadingOptimizer
             {
                 return;
             }
-            harmony.Patch(bake, prefix: new HarmonyMethod(typeof(AtlasPageBuffers), nameof(Prefix)), finalizer: new HarmonyMethod(typeof(AtlasPageBuffers), nameof(Finalizer)));
+            harmony.InstallPatch(bake, prefix: new HarmonyMethod(typeof(AtlasPageBuffers), nameof(Prefix)), finalizer: new HarmonyMethod(typeof(AtlasPageBuffers), nameof(Finalizer)));
             MainMenu.UnpatchAfterStartup(bake);
             StartupPhaseFixes.Reports.Add(Stats);
         }

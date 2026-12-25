@@ -32,7 +32,7 @@ namespace RimWorldLoadingOptimizer
             var allUsersNext = AccessTools.EnumeratorMoveNext(allUsers);
             check = new SelfCheck("Surgery index", VersionCheck.Code(unlocked, surgery, allUsersNext));
             guard = new Fingerprint.Guard(surgery, allUsers, allUsersNext);
-            harmony.Patch(unlocked, prefix: new HarmonyMethod(typeof(SurgeryIndex), nameof(Prefix)));
+            harmony.InstallPatch(unlocked, prefix: new HarmonyMethod(typeof(SurgeryIndex), nameof(Prefix)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 

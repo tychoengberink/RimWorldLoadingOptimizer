@@ -37,7 +37,7 @@ namespace RimWorldLoadingOptimizer
         public static void Install(Harmony harmony)
         {
             GagarinCacheKeep.harmony = harmony;
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ParseAndProcessXML)), prefix: new HarmonyMethod(typeof(GagarinCacheKeep), nameof(ParsePrefix)));
+            harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ParseAndProcessXML)), prefix: new HarmonyMethod(typeof(GagarinCacheKeep), nameof(ParsePrefix)));
         }
 
         public static void ParsePrefix()
@@ -102,7 +102,7 @@ namespace RimWorldLoadingOptimizer
             unifiedPath = Static<string>(env, "UnifiedXmlFilePath");
             hashPath = Static<string>(env, "HashFilePath");
             hashIntPath = Static<string>(env, "HashFilePathInt");
-            harmony.Patch(finished, prefix: new HarmonyMethod(typeof(GagarinCacheKeep), nameof(Prefix)) { priority = Priority.First },
+            harmony.InstallPatch(finished, prefix: new HarmonyMethod(typeof(GagarinCacheKeep), nameof(Prefix)) { priority = Priority.First },
                 postfix: new HarmonyMethod(typeof(GagarinCacheKeep), nameof(Postfix)) { priority = Priority.Last });
             StartupPhaseFixes.Reports.Add(Stats);
         }

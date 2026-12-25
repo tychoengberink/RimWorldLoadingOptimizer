@@ -44,13 +44,18 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             allowed = AccessTools.FieldRefAccess<ThingFilter, HashSet<ThingDef>>(field);
+#if RW17
+            var changed = DevSwitches.HospitalityFilters ? AccessTools.Field(typeof(ThingFilter), "settingsChangedCallback") : null;
+            if (changed?.FieldType == typeof(System.Action))
+                callback = AccessTools.FieldRefAccess<ThingFilter, System.Action>(changed);
+#endif
             guarded = new MethodBase[]
             {
                 resolve,
                 AccessTools.Method(typeof(ThingFilter), nameof(ThingFilter.Allows), new[] { typeof(ThingDef) }),
                 setAllow,
             };
-            harmony.Patch(resolve, transpiler: new HarmonyMethod(typeof(ThingFilterDisallow), nameof(Transpiler)));
+            harmony.InstallPatch(resolve, transpiler: new HarmonyMethod(typeof(ThingFilterDisallow), nameof(Transpiler)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 
@@ -88,12 +93,38 @@ namespace RimWorldLoadingOptimizer
             }
         }
 
-        private static bool Usable()
+#if RW17
+        private static AccessTools.FieldRef<ThingFilter, System.Action> callback;
+        private static long guestLoops;
+
+        private static System.Type GuestExtension()
         {
+            if (MainMenu.Reached || callback == null) return null;
+            var patches = Harmony.GetPatchInfo(guarded[1]);
+            if (patches == null || patches.Prefixes.Count != 1 || patches.Postfixes.Count != 0 ||
+                patches.Transpilers.Count != 0 || patches.Finalizers.Count != 0 ||
+                patches.InnerPrefixes.Count != 0 || patches.InnerPostfixes.Count != 0 ||
+                !Fingerprint.OnlyOurs(guarded[0]) || !Fingerprint.OnlyOurs(guarded[2])) return null;
+            var prefix = patches.Prefixes[0];
+            var method = prefix.PatchMethod;
+            if (prefix.owner != "Orion.Hospitality" || method?.Name != "Prefix" ||
+                method.DeclaringType?.FullName != "Hospitality.Patches.ThingFilter_Patch+ThingFilter_Allows_Patch" ||
+                method.Module.ModuleVersionId != new System.Guid("0351e47e-2f51-4c83-b8cf-cd6a3692647c")) return null;
+            return method.Module.Assembly.GetType("Hospitality.GuestBedExtension");
+        }
+#endif
+
+        private static bool Usable(out System.Type extension)
+        {
+            extension = null;
             if ((guard ??= new Fingerprint.Guard(guarded)).Ours)
             {
                 return true;
             }
+#if RW17
+            if (DevSwitches.HospitalityFilters) extension = GuestExtension();
+            if (extension != null) return true;
+#endif
             if (!reported)
             {
                 reported = true;
@@ -106,11 +137,24 @@ namespace RimWorldLoadingOptimizer
         public static List<ThingDef> Candidates(ThingFilter filter)
         {
             var all = DefDatabase<ThingDef>.AllDefsListForReading;
-            if (!Usable())
+            if (!Usable(out var extension))
             {
                 return all;
             }
             var set = allowed(filter);
+#if RW17
+            if (extension != null)
+            {
+                var candidates = HospitalityCandidates.Select(all, set, extension, callback(filter) != null);
+                if (candidates == all) Interlocked.Increment(ref full);
+                else
+                {
+                    Interlocked.Increment(ref guestLoops);
+                    Interlocked.Add(ref scanned, all.Count - candidates.Count);
+                }
+                return candidates;
+            }
+#endif
             var result = new List<ThingDef>(set.Count);
             foreach (var def in set)
             {
@@ -158,6 +202,10 @@ namespace RimWorldLoadingOptimizer
             return $"{count} filters, hash {hash:X16}";
         }
 
-        public static string Stats() => guard?.Blocked == true ? Feature + ": off, another mod patches ThingFilter" : $"thing filter removal loops: {narrowed:N0} loops walked only the allowed defs ({scanned:N0} ThingDef checks skipped), {full:N0} walked every ThingDef";
+        public static string Stats() =>
+#if RW17
+            guestLoops > 0 ? $"thing filter removal loops: {guestLoops:N0} Hospitality loops narrowed, {scanned:N0} checks skipped, {full:N0} full scans" :
+#endif
+            guard?.Blocked == true ? Feature + ": off, another mod patches ThingFilter" : $"thing filter removal loops: {narrowed:N0} loops walked only the allowed defs ({scanned:N0} ThingDef checks skipped), {full:N0} walked every ThingDef";
     }
 }

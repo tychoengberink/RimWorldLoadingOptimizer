@@ -53,7 +53,7 @@ namespace RimWorldLoadingOptimizer
             displayRoot = AccessTools.FieldRefAccess<ThingFilter, TreeNode_ThingCategory>(displayField);
             check = new SelfCheck(Feature, VersionCheck.Code(setCategory, setThing), 50);
             guard = new Fingerprint.Guard(setCategory, setThing);
-            harmony.Patch(setCategory, prefix: new HarmonyMethod(typeof(ThingFilterAllow), nameof(Prefix)));
+            harmony.InstallPatch(setCategory, prefix: new HarmonyMethod(typeof(ThingFilterAllow), nameof(Prefix)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 
@@ -93,7 +93,16 @@ namespace RimWorldLoadingOptimizer
                 return false;
             }
             var before = target.Count;
-            target.UnionWith(closure.All);
+#if RW17
+            if (target.Capacity == 0)
+            {
+                allowed(__instance) = target = new HashSet<ThingDef>(closure.All);
+            }
+            else
+#endif
+            {
+                target.UnionWith(closure.All);
+            }
             foreach (var special in categoryDef.DescendantSpecialThingFilterDefs)
             {
                 if (special.configurable && (exceptedFilters == null || !exceptedFilters.Contains(special)))
@@ -155,6 +164,9 @@ namespace RimWorldLoadingOptimizer
                     }
                 }
             }
+#if RW17
+            closure.All.TrimExcess();
+#endif
             closure.WithVirtuals = withVirtuals.ToArray();
             closure.Signature = Signature(closure);
             closure.CheckedAt = Environment.TickCount;

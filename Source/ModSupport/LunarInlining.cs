@@ -39,7 +39,7 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             check = new SelfCheck("Lunar inlining fixer", code);
-            harmony.Patch(apply, transpiler: new HarmonyMethod(typeof(LunarInlining), nameof(Transpiler)));
+            harmony.InstallPatch(apply, transpiler: new HarmonyMethod(typeof(LunarInlining), nameof(Transpiler)));
         }
 
         private static bool LooksOnlyForMethods(Type type, List<CodeInstruction> apply)

@@ -57,9 +57,9 @@ namespace RimWorldLoadingOptimizer
                 getter,
                 AccessTools.EnumeratorMoveNext(getter),
                 AccessTools.EnumeratorMoveNext(children)));
-            harmony.Patch(getter, prefix: new HarmonyMethod(typeof(CategoryCache), nameof(Prefix)));
+            harmony.InstallPatch(getter, prefix: new HarmonyMethod(typeof(CategoryCache), nameof(Prefix)));
             Installed = true;
-            harmony.Patch(AccessTools.Method(typeof(ThingCategoryNodeDatabase), nameof(ThingCategoryNodeDatabase.Clear)),
+            harmony.InstallPatch(AccessTools.Method(typeof(ThingCategoryNodeDatabase), nameof(ThingCategoryNodeDatabase.Clear)),
                 postfix: new HarmonyMethod(typeof(CategoryCache), nameof(Reset)));
         }
 

@@ -36,11 +36,11 @@ namespace RimWorldLoadingOptimizer
                     ours.Add(method);
                 }
             }
-            h.Patch(AccessTools.Constructor(typeof(PatchProcessor), new[] { typeof(Harmony), typeof(MethodBase) }), postfix: new HarmonyMethod(typeof(OptimizerOverlap), nameof(Track)));
+            h.InstallPatch(AccessTools.Constructor(typeof(PatchProcessor), new[] { typeof(Harmony), typeof(MethodBase) }), postfix: new HarmonyMethod(typeof(OptimizerOverlap), nameof(Track)));
             var deepProfilerStart = AccessTools.Method(typeof(DeepProfiler), nameof(DeepProfiler.Start));
-            h.Patch(deepProfilerStart, prefix: new HarmonyMethod(typeof(OptimizerOverlap), nameof(BeforePhase)));
+            h.InstallPatch(deepProfilerStart, prefix: new HarmonyMethod(typeof(OptimizerOverlap), nameof(BeforePhase)));
             MainMenu.UnpatchAfterStartup(deepProfilerStart);
-            h.Patch(AccessTools.Method(typeof(StaticConstructorOnStartupUtility), nameof(StaticConstructorOnStartupUtility.CallAll)), prefix: new HarmonyMethod(typeof(OptimizerOverlap), nameof(Check)) { priority = Priority.First });
+            h.InstallPatch(AccessTools.Method(typeof(StaticConstructorOnStartupUtility), nameof(StaticConstructorOnStartupUtility.CallAll)), prefix: new HarmonyMethod(typeof(OptimizerOverlap), nameof(Check)) { priority = Priority.First });
             MainMenu.Then(Check);
         }
 

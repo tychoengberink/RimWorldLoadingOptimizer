@@ -10,7 +10,7 @@ namespace RimWorldLoadingOptimizer
 {
     public static class JitProfile
     {
-        private const int PerProfile = 500;
+        private const int PerProfile = 1000;
         private const int Limit = 16384;
         private const uint HeaderRecord = 0x01000040;
 
@@ -32,6 +32,7 @@ namespace RimWorldLoadingOptimizer
             Directory.CreateDirectory(root);
             File.Delete(Path.Combine(root, "startup.jitprofile"));
             started = DateTime.UtcNow;
+            file = Path.Combine(root, "startup-0-0.jitprofile");
             ProfileOptimization.SetProfileRoot(root);
             Next();
             MainMenu.Then(Stop);
@@ -58,6 +59,10 @@ namespace RimWorldLoadingOptimizer
                 {
                     loader = JitInfo.GetCompilationTime(true);
                 }
+                if (next >= 3 && next <= 5 || next == 10)
+                {
+                    return;
+                }
                 phase = next;
                 constructors = 0;
                 Next();
@@ -82,9 +87,12 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             var name = $"startup-{phase}-{constructors / PerProfile}.jitprofile";
+            var finished = file;
             file = Path.Combine(root, name);
+            var usable = ProfileSeal.Open(file);
             Count();
-            ProfileOptimization.StartProfile(name);
+            ProfileOptimization.StartProfile(usable ? name : null);
+            Task.Run(() => ProfileSeal.Close(finished, started));
             profiles++;
         }
 
@@ -123,6 +131,7 @@ namespace RimWorldLoadingOptimizer
                 try
                 {
                     ProfileOptimization.StartProfile(null);
+                    ProfileSeal.Close(last, started);
                     if (DevSwitches.Verify)
                     {
                         var info = new FileInfo(last);

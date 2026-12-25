@@ -15,9 +15,15 @@ namespace RimWorldLoadingOptimizer
         {
             tryInstall("assembly type cache", settings.startupPhases, () => TypesCache.Install(harmony));
             tryInstall("loading frame budget", settings.startupPhases, () => FrameBudget.Install(harmony));
+#if RW17
+            tryInstall(LongEventDrain.Feature, settings.startupPhases, () => LongEventDrain.Install(harmony));
+#endif
             tryInstall("fast content lookups", settings.startupPhases, () => FastContent.Install(harmony, settings.textureLookup));
             tryInstall(AppearanceFolders.Feature, settings.startupPhases, () => AppearanceFolders.Install(harmony));
             tryInstall("designator index", settings.startupPhases, () => DesignatorIndex.Install(harmony));
+#if RW17
+            tryInstall("translation package check", settings.startupPhases, () => LanguagePackages.Install(harmony));
+#endif
             tryInstall("CombatAI label scan", settings.Supports("combatai"), () => CaiLabels.Install(harmony));
             tryInstall("category sets", settings.categoryCache, () => CategorySet.Install(harmony));
             MainMenu.Then(OnMainMenu);

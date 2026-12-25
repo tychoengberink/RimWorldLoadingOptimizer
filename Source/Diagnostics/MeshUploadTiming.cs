@@ -50,13 +50,13 @@ namespace RimWorldLoadingOptimizer
             Patch(allocate, nameof(TimePrefix), nameof(AllocatePostfix));
             Patch(submit, nameof(TimePrefix), nameof(SubmitPostfix));
             Patch(beginFrame, nameof(TimePrefix), nameof(FramePostfix));
-            harmony.Patch(AccessTools.Method(typeof(MainMenuDrawer), nameof(MainMenuDrawer.MainMenuOnGUI)), postfix: new HarmonyMethod(typeof(MeshUploadTiming), nameof(CheckEnd)));
+            harmony.InstallPatch(AccessTools.Method(typeof(MainMenuDrawer), nameof(MainMenuDrawer.MainMenuOnGUI)), postfix: new HarmonyMethod(typeof(MeshUploadTiming), nameof(CheckEnd)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 
         private static void Patch(MethodBase method, string prefix, string postfix)
         {
-            harmony.Patch(method,
+            harmony.InstallPatch(method,
                 prefix: new HarmonyMethod(typeof(MeshUploadTiming), prefix) { priority = Priority.First },
                 postfix: new HarmonyMethod(typeof(MeshUploadTiming), postfix));
         }

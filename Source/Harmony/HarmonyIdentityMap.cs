@@ -35,6 +35,9 @@ namespace RimWorldLoadingOptimizer
         {
             verify = DevSwitches.Verify;
             var harmonyAssembly = typeof(Harmony).Assembly;
+#if RW17
+            SeedAssemblies(harmonyAssembly.GetType("MonoMod.Utils.ReflectionHelper", true));
+#endif
             Type T(string name) => harmonyAssembly.GetType(name, true);
             var provider = T("Mono.Cecil.IGenericParameterProvider");
             var importer = T("MonoMod.Utils.MMReflectionImporter");
@@ -71,10 +74,10 @@ namespace RimWorldLoadingOptimizer
             var post = new HarmonyMethod(typeof(HarmonyIdentityMap), nameof(ImportPost));
             foreach (var import in imports)
             {
-                harmony.Patch(import, postfix: post);
+                harmony.InstallPatch(import, postfix: post);
             }
-            harmony.Patch(resolve, prefix: new HarmonyMethod(typeof(HarmonyIdentityMap), nameof(ResolvePre)));
-            void Scope(MethodBase method, string pre, string fin) => harmony.Patch(method, prefix: new HarmonyMethod(typeof(HarmonyIdentityMap), pre), finalizer: new HarmonyMethod(typeof(HarmonyIdentityMap), fin));
+            harmony.InstallPatch(resolve, prefix: new HarmonyMethod(typeof(HarmonyIdentityMap), nameof(ResolvePre)));
+            void Scope(MethodBase method, string pre, string fin) => harmony.InstallPatch(method, prefix: new HarmonyMethod(typeof(HarmonyIdentityMap), pre), finalizer: new HarmonyMethod(typeof(HarmonyIdentityMap), fin));
             Scope(prepare, nameof(CollectPre), nameof(CollectFin));
             Scope(create, nameof(CollectPre), nameof(CollectFin));
             Scope(transpile, nameof(TranspilePre), nameof(TranspileFin));
@@ -91,6 +94,37 @@ namespace RimWorldLoadingOptimizer
             }
         }
 
+#if RW17
+        private static void SeedAssemblies(Type reflection)
+        {
+            var hashed = AccessTools.Method(reflection, "GetRuntimeHashedFullName", new[] { typeof(Assembly) });
+            if (DevSwitches.NoAssemblySeed || hashed == null || AccessTools.Field(reflection, "AssemblyCache")?.GetValue(null) is not Dictionary<string, WeakReference> known)
+            {
+                return;
+            }
+            var nameOf = (Func<Assembly, string>)Delegate.CreateDelegate(typeof(Func<Assembly, string>), hashed);
+            void Seed(Assembly assembly)
+            {
+                if (assembly.IsDynamic || assembly.IsCollectible)
+                {
+                    return;
+                }
+                var name = nameOf(assembly);
+                lock (known)
+                {
+                    known.TryAdd(name, new WeakReference(assembly));
+                }
+            }
+            AssemblyLoadEventHandler loaded = (_, e) => Seed(e.LoadedAssembly);
+            AppDomain.CurrentDomain.AssemblyLoad += loaded;
+            MainMenu.Then(() => AppDomain.CurrentDomain.AssemblyLoad -= loaded);
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Seed(assembly);
+            }
+        }
+
+#endif
         public static void WrapperPre()
         {
             if (wrapperDepth++ == 0)

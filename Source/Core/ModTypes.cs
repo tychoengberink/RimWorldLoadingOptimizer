@@ -8,6 +8,8 @@ namespace RimWorldLoadingOptimizer
     {
         private static Dictionary<string, Type> byName;
 
+        public static void Release() => byName = null;
+
         public static Type Find(string fullName)
         {
             if (byName == null)

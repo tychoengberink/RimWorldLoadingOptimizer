@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Xml;
 using HarmonyLib;
@@ -24,16 +25,20 @@ namespace RimWorldLoadingOptimizer
                 RLOLog.Warning("TKeySystem layout changed; def XML release skipped");
                 return;
             }
-            harmony.Patch(AccessTools.Method(typeof(TKeySystem), nameof(TKeySystem.MarkTreatAsList)),
+            harmony.InstallPatch(AccessTools.Method(typeof(TKeySystem), nameof(TKeySystem.MarkTreatAsList)),
                 prefix: new HarmonyMethod(typeof(XmlRelease), nameof(SkipWhenUnused)));
-            harmony.Patch(AccessTools.Method(typeof(TKeySystem), nameof(TKeySystem.BuildMappings)),
+            harmony.InstallPatch(AccessTools.Method(typeof(TKeySystem), nameof(TKeySystem.BuildMappings)),
                 postfix: new HarmonyMethod(typeof(XmlRelease), nameof(ReleaseAfterMappings)));
             installed = true;
 #if RW17
+            harmony.InstallPatch(AccessTools.Method(typeof(XmlContainer), nameof(XmlContainer.LoadDataFromXmlCustom)),
+                postfix: new HarmonyMethod(typeof(XmlRelease), nameof(Remember)));
+            harmony.InstallPatch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ClearCachedPatches)),
+                prefix: new HarmonyMethod(typeof(XmlRelease), nameof(KeepOwnCopies)));
             var bake = AccessTools.Method(typeof(GlobalTextureAtlasManager), nameof(GlobalTextureAtlasManager.BakeStaticAtlases));
             if (bake != null)
             {
-                harmony.Patch(bake, prefix: new HarmonyMethod(typeof(XmlRelease), nameof(ReleaseXmlExtensionsDocument)));
+                harmony.InstallPatch(bake, prefix: new HarmonyMethod(typeof(XmlRelease), nameof(ReleaseXmlExtensionsDocument)));
             }
 #endif
         }
@@ -55,6 +60,9 @@ namespace RimWorldLoadingOptimizer
         [Hook]
         private static void ReleaseXmlExtensionsDocument()
         {
+#if RW17
+            ReleaseSettingPatches();
+#endif
             try
             {
                 var manager = AccessTools.Field(AccessTools.TypeByName("XmlExtensions.PatchManager"), "XmlDocs")?.GetValue(null);
@@ -64,11 +72,83 @@ namespace RimWorldLoadingOptimizer
                     return;
                 }
                 main.SetValue(manager, null);
+                ForgetFoundNodes(manager.GetType().Assembly);
                 ReleasedXmlExtensionsDocument = true;
             }
             catch (Exception e)
             {
                 RLOLog.Warning($"could not release XML Extensions' document reference: {e.Message}");
+            }
+        }
+
+#if RW17
+        private static List<XmlContainer> containers = new List<XmlContainer>();
+
+        public static void Remember(XmlContainer __instance) => containers?.Add(__instance);
+
+        public static void KeepOwnCopies()
+        {
+            foreach (var container in containers ?? new List<XmlContainer>())
+            {
+                if (container.node is XmlElement node && node.OwnerDocument.DocumentElement?.Name == "Defs")
+                {
+                    container.node = NodeCopy.Of(node);
+                }
+            }
+            containers = null;
+        }
+
+        private static void ReleaseSettingPatches()
+        {
+            try
+            {
+                var mod = AccessTools.TypeByName("CyanobotsGenes.CG_Mod");
+                var worker = mod?.Assembly.GetType("CyanobotsGenes.PatchWorker");
+                var document = worker == null ? null : AccessTools.Field(worker, "xml");
+                var on = worker == null ? null : AccessTools.Field(worker, "patchOn");
+                var off = worker == null ? null : AccessTools.Field(worker, "patchOff");
+                if (document == null || on == null || off == null || !(AccessTools.Field(mod, "patchDict")?.GetValue(null) is IDictionary patches))
+                {
+                    return;
+                }
+                var workers = patches.Values.Cast<IEnumerable>().SelectMany(list => list.Cast<object>()).ToList();
+                foreach (var shared in workers.GroupBy(one => (XmlDocument)document.GetValue(one)).ToList())
+                {
+                    var paths = new HashSet<string>();
+                    if (shared.Key?.DocumentElement == null
+                        || !shared.All(one => PatchPaths.Collect(on.GetValue(one), paths) && PatchPaths.Collect(off.GetValue(one), paths)))
+                    {
+                        continue;
+                    }
+                    var reduced = NodeCopy.Reduce(shared.Key, paths);
+                    foreach (var one in shared)
+                    {
+                        document.SetValue(one, reduced);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                RLOLog.Warning($"could not release the document held by Cyanobot's Genes: {e.Message}");
+            }
+        }
+#endif
+
+        private static void ForgetFoundNodes(Assembly xmlExtensions)
+        {
+            var pathed = xmlExtensions.GetType("XmlExtensions.PatchOperationExtendedPathed");
+            var nodes = pathed == null ? null : AccessTools.Field(pathed, "nodes");
+            var recorder = AccessTools.TypeByName("VisualXMLPatches.VisualXMLPatches");
+            if (nodes == null || recorder == null || !(AccessTools.Field(recorder, "Patches")?.GetValue(null) is List<PatchOperation> patches))
+            {
+                return;
+            }
+            foreach (var patch in patches)
+            {
+                if (pathed.IsInstanceOfType(patch))
+                {
+                    nodes.SetValue(patch, null);
+                }
             }
         }
 

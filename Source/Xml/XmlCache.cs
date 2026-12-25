@@ -18,7 +18,7 @@ namespace RimWorldLoadingOptimizer
     public static class XmlCache
     {
         public const string Feature = "XML cache";
-        private const string Format = "rlo-xmlcache 1";
+        private const string Format = "rlo-xmlcache 2";
         private const string MissileGirlHarmonyId = "VR.MissileGirl.Gagarin";
 
         private static readonly FieldInfo AssetName = AccessTools.Field(typeof(LoadableXmlAsset), nameof(LoadableXmlAsset.name));
@@ -48,7 +48,9 @@ namespace RimWorldLoadingOptimizer
 
         private static Task<string> fingerprint;
         private static Task<Cached> cached;
-        private static bool armed = true;
+        private static bool armed;
+        private static bool foreignOperation;
+        private static string pendingDigest;
         private static bool active;
         private static bool hitServed;
         private static bool loadedOnce;
@@ -69,8 +71,6 @@ namespace RimWorldLoadingOptimizer
 
         public static bool Used { get; private set; }
 
-        public static bool CacheFileExists => File.Exists(MetaPath) && File.Exists(XmlPath);
-
         public static void Install(Harmony harmony)
         {
             if (AssetName == null || AssetFolder == null || AssetMod == null)
@@ -81,54 +81,72 @@ namespace RimWorldLoadingOptimizer
             var mods = LoadedModManager.RunningModsListForReading;
             var inputs = mods.Select(m => new Input { PackageId = m.PackageId, Name = m.Name, Folders = m.foldersToLoadDescendingOrder.ToList() }).ToList();
             var settingFiles = SettingFiles();
+            var ownSettings = "Mod_" + RLOMod.Running(RLOMod.PackageId)?.FolderName + "_RLOMod.xml";
             var version = RimWorld.VersionControl.CurrentVersionStringWithRev;
-            fingerprint = new Task<string>(() => Fingerprint(version, inputs, settingFiles));
-            cached = fingerprint.ContinueWith(t => t.Status == TaskStatus.RanToCompletion ? Read(t.Result, mods) : null, TaskContinuationOptions.ExecuteSynchronously);
-            patchFiles = fingerprint.ContinueWith(t => t.Status == TaskStatus.RanToCompletion && t.Result == StoredFingerprint() ? ReadPatchFiles(mods) : null);
-            RLOMod.StartAfterPatching(Feature, StartKey);
-
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.LoadModXML)),
-                prefix: new HarmonyMethod(typeof(XmlCache), nameof(LoadModXmlPrefix)) { priority = Priority.Last });
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.CombineIntoUnifiedXML)),
-                prefix: new HarmonyMethod(typeof(XmlCache), nameof(CombinePrefix)) { priority = Priority.Last });
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ApplyPatches)),
-                prefix: new HarmonyMethod(typeof(XmlCache), nameof(ApplyPatchesPrefix)) { priority = Priority.Last },
-                postfix: new HarmonyMethod(typeof(XmlCache), nameof(ApplyPatchesPostfix)) { priority = Priority.Last });
-            harmony.Patch(AccessTools.Method(typeof(DirectXmlLoader), nameof(DirectXmlLoader.XmlAssetsInModFolder)),
-                prefix: new HarmonyMethod(typeof(XmlCache), nameof(PatchFilesPrefix)) { priority = Priority.Last });
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ClearCachedPatches)),
-                prefix: new HarmonyMethod(typeof(XmlCache), nameof(ClearCachedPatchesPrefix)) { priority = Priority.Last });
-            harmony.Patch(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ParseAndProcessXML)),
-                postfix: new HarmonyMethod(typeof(XmlCache), nameof(ParseAndProcessXmlPostfix)) { priority = Priority.Last });
-            harmony.Patch(AccessTools.Method(typeof(ModsConfig), nameof(ModsConfig.Reset)), prefix: new HarmonyMethod(typeof(XmlCache), nameof(TryDelete)));
+            // Do not arm the replacement or schedule work until every hook is installed.
+            var load = AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.LoadModXML));
+            var combine = AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.CombineIntoUnifiedXML));
+            var patch = AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ApplyPatches));
+            var assets = AccessTools.Method(typeof(DirectXmlLoader), nameof(DirectXmlLoader.XmlAssetsInModFolder));
+            var clear = AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ClearCachedPatches));
+            var parse = AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.ParseAndProcessXML));
+            var reset = AccessTools.Method(typeof(ModsConfig), nameof(ModsConfig.Reset));
             var apply = AccessTools.Method(typeof(PatchOperation), nameof(PatchOperation.Apply));
-            harmony.Patch(apply, prefix: new HarmonyMethod(typeof(XmlCache), nameof(OperationApplyPrefix)));
+            if (new[] { load, combine, patch, assets, clear, parse, reset, apply }.Any(m => m == null))
+            {
+                VersionCheck.Skip(Feature, "missing XML loading method");
+                return;
+            }
+
+            harmony.InstallPatch(load,
+                prefix: new HarmonyMethod(typeof(XmlCache), nameof(LoadModXmlPrefix)) { priority = Priority.Last });
+            harmony.InstallPatch(combine,
+                prefix: new HarmonyMethod(typeof(XmlCache), nameof(CombinePrefix)) { priority = Priority.Last });
+            harmony.InstallPatch(patch,
+                prefix: new HarmonyMethod(typeof(XmlCache), nameof(ApplyPatchesPrefix)) { priority = Priority.Last },
+                postfix: new HarmonyMethod(typeof(XmlCache), nameof(ApplyPatchesPostfix)) { priority = Priority.First });
+            harmony.InstallPatch(assets,
+                prefix: new HarmonyMethod(typeof(XmlCache), nameof(PatchFilesPrefix)) { priority = Priority.Last });
+            harmony.InstallPatch(clear,
+                prefix: new HarmonyMethod(typeof(XmlCache), nameof(ClearCachedPatchesPrefix)) { priority = Priority.Last });
+            harmony.InstallPatch(parse,
+                postfix: new HarmonyMethod(typeof(XmlCache), nameof(ParseAndProcessXmlPostfix)) { priority = Priority.Last });
+            harmony.InstallPatch(reset, prefix: new HarmonyMethod(typeof(XmlCache), nameof(TryDelete)));
+            harmony.InstallPatch(apply, prefix: new HarmonyMethod(typeof(XmlCache), nameof(OperationApplyPrefix)));
             MainMenu.Then(() =>
             {
                 watchingLateOperations = false;
                 patchFiles = null;
+                cached = null;
+                hit = null;
             });
             MainMenu.UnpatchAfterStartup(apply);
 
-            var missileGirl = AccessTools.Constructor(AccessTools.TypeByName("MissileGirl.RocketMod"), new[] { typeof(ModContentPack) });
-            if (Harmony.GetPatchInfo(AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.LoadModXML)))?.Owners.Contains(MissileGirlHarmonyId) == true)
+            fingerprint = new Task<string>(() => Fingerprint(version, inputs, settingFiles, ownSettings));
+            // On a first start, hashing can overlap the game's XML read and patching.
+            if (File.Exists(MetaPath) && File.Exists(XmlPath))
             {
-                MissileGirlOff();
+                cached = fingerprint.ContinueWith(t => t.Status == TaskStatus.RanToCompletion ? Read(t.Result, mods) : null, TaskContinuationOptions.ExecuteSynchronously);
+                patchFiles = fingerprint.ContinueWith(t => t.Status == TaskStatus.RanToCompletion && t.Result == StoredFingerprint() ? ReadPatchFiles(mods) : null);
             }
-            else if (missileGirl != null)
+            else
             {
-                harmony.Patch(missileGirl, postfix: new HarmonyMethod(typeof(XmlCache), nameof(MissileGirlOff)));
+                state = "miss, no cache yet";
+                cached = null;
+                patchFiles = null;
             }
+            armed = true;
+            RLOMod.StartAfterPatching(Feature, StartKey);
             StartupPhaseFixes.Reports.Add(Stats);
         }
 
-        private static List<string> SettingFiles()
+        private static List<KeyValuePair<string, byte[]>> SettingFiles()
         {
             var config = GenFilePaths.ConfigFolderPath;
             var result = new List<string>();
             if (!Directory.Exists(config))
             {
-                return result;
+                return new List<KeyValuePair<string, byte[]>>();
             }
             result.AddRange(Directory.GetFiles(config, "Mod_*.xml"));
             var hugsLib = Path.Combine(config, "HugsLib", "ModSettings.xml");
@@ -137,10 +155,10 @@ namespace RimWorldLoadingOptimizer
                 result.Add(hugsLib);
             }
             result.Sort(StringComparer.Ordinal);
-            return result;
+            return result.Select(file => new KeyValuePair<string, byte[]>(Path.GetFileName(file), File.ReadAllBytes(file))).ToList();
         }
 
-        private static string Fingerprint(string version, List<Input> inputs, List<string> settingFiles)
+        private static string Fingerprint(string version, List<Input> inputs, List<KeyValuePair<string, byte[]>> settingFiles, string ownSettings)
         {
             var watch = Stopwatch.StartNew();
             var perMod = new string[inputs.Count];
@@ -167,7 +185,27 @@ namespace RimWorldLoadingOptimizer
                 }
                 foreach (var file in settingFiles)
                 {
-                    all.Append("setting ").Append(Path.GetFileName(file)).Append(' ').Append(Convert.ToHexString(sha.ComputeHash(File.ReadAllBytes(file)))).Append('\n');
+                    var bytes = file.Value;
+                    if (file.Key == ownSettings)
+                    {
+                        var settings = new XmlDocument { XmlResolver = null };
+                        settings.Load(new MemoryStream(bytes));
+                        var options = settings.SelectSingleNode("/SettingsBlock/ModSettings");
+                        if (options != null)
+                        {
+                            foreach (var name in new[] { "measureStep", "measureOffSeconds", "measureOffPatchSeconds", "measureOffCold", "measureOffPeakMb", "lastMeasurement", "startFile", "startFileAsked" })
+                            {
+                                if (options[name] != null) options.RemoveChild(options[name]);
+                            }
+                            foreach (var name in new[] { "modSupport", "modFixOff" })
+                            {
+                                if (options[name]?.HasChildNodes == false) options.RemoveChild(options[name]);
+                            }
+                            if (!options.HasChildNodes) continue;
+                            bytes = Encoding.UTF8.GetBytes(options.InnerXml);
+                        }
+                    }
+                    all.Append("setting ").Append(file.Key).Append(' ').Append(Convert.ToHexString(sha.ComputeHash(bytes))).Append('\n');
                 }
                 files = counts.Sum();
                 var result = Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(all.ToString())));
@@ -187,7 +225,8 @@ namespace RimWorldLoadingOptimizer
             Array.Sort(found, (a, b) => string.CompareOrdinal(a.FullName, b.FullName));
             foreach (var file in found)
             {
-                sb.Append(file.FullName, folder.Length, file.FullName.Length - folder.Length).Append(' ').Append(file.Length).Append(' ').Append(file.LastWriteTimeUtc.Ticks).Append('\n');
+                using var stream = file.OpenRead();
+                sb.Append(file.FullName, folder.Length, file.FullName.Length - folder.Length).Append(' ').Append(Convert.ToHexString(SHA256.HashData(stream))).Append('\n');
             }
             return found.Length;
         }
@@ -227,19 +266,6 @@ namespace RimWorldLoadingOptimizer
             }
         }
 
-        private static bool WillHit()
-        {
-            StartKey();
-            try
-            {
-                return fingerprint != null && fingerprint.Result != null && fingerprint.Result == StoredFingerprint();
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
         private static Cached Read(string current, List<ModContentPack> mods)
         {
             if (current == null || current != StoredFingerprint())
@@ -250,8 +276,15 @@ namespace RimWorldLoadingOptimizer
             try
             {
                 var watch = Stopwatch.StartNew();
-                var result = new Cached { Assets = new List<LoadableXmlAsset>(), Counts = new Dictionary<string, int>() };
-                foreach (var line in File.ReadLines(MetaPath).Skip(2))
+                var lines = File.ReadAllLines(MetaPath);
+                if (lines.Length < 6 || lines[0] != Format || lines[1] != "fingerprint " + current)
+                    throw new InvalidDataException("Invalid header");
+                var body = string.Join("\n", lines, 0, lines.Length - 1) + "\n";
+                if (lines.Last() != "checksum " + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))))
+                    throw new InvalidDataException("Damaged index");
+                string digest = null;
+                var result = new Cached { Patched = -1, Assets = new List<LoadableXmlAsset>(), Counts = new Dictionary<string, int>() };
+                foreach (var line in lines.Skip(2).Take(lines.Length - 3))
                 {
                     var space = line.IndexOf(' ');
                     var kind = space < 0 ? line : line.Substring(0, space);
@@ -261,32 +294,45 @@ namespace RimWorldLoadingOptimizer
                         case "asset":
                             var parts = rest.Split('\t');
                             var index = int.Parse(parts[0]);
-                            result.Assets.Add(Asset(index >= 0 && index < mods.Count ? mods[index] : null, parts[1], parts[2]));
+                            if (index < -1 || index >= mods.Count || parts.Length != 3)
+                                throw new InvalidDataException("Invalid asset");
+                            result.Assets.Add(Asset(index == -1 ? null : mods[index], parts[1], parts[2]));
                             break;
                         case "owners":
                             result.Owners = rest.Length == 0 ? new int[0] : rest.Split(' ').Select(int.Parse).ToArray();
                             break;
                         case "count":
                             var tab = rest.LastIndexOf('\t');
-                            result.Counts[rest.Substring(0, tab)] = int.Parse(rest.Substring(tab + 1));
+                            result.Counts.Add(rest.Substring(0, tab), int.Parse(rest.Substring(tab + 1)));
                             break;
                         case "patched":
                             result.Patched = int.Parse(rest);
                             break;
+                        case "xml":
+                            digest = rest;
+                            break;
+                        default:
+                            throw new InvalidDataException("Unknown index entry");
                     }
                 }
+                if (digest == null || result.Patched < 0 || result.Owners == null ||
+                    result.Owners.Any(i => i < -1 || i >= result.Assets.Count) ||
+                    result.Counts.Values.Any(count => count < 0) ||
+                    !new HashSet<string>(mods.Select(m => m.PackageId)).SetEquals(result.Counts.Keys))
+                    throw new InvalidDataException("Invalid ownership or def counts");
                 var document = new XmlDocument();
                 var settings = new XmlReaderSettings { IgnoreComments = false, IgnoreWhitespace = false, CheckCharacters = false, DtdProcessing = DtdProcessing.Prohibit };
-                using (var stream = new FileStream(XmlPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan))
-                using (var reader = XmlReader.Create(stream, settings))
+                using var stream = new FileStream(XmlPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
+                using var hash = SHA256.Create();
+                using (var checkedStream = new CryptoStream(stream, hash, CryptoStreamMode.Read))
+                using (var reader = XmlReader.Create(checkedStream, settings))
                 {
                     readBytes = stream.Length;
                     document.Load(reader);
                 }
-                if (result.Owners == null || document.DocumentElement == null || document.DocumentElement.ChildNodes.Count != result.Owners.Length)
+                if (Convert.ToHexString(hash.Hash) != digest || document.DocumentElement == null || document.DocumentElement.ChildNodes.Count != result.Owners.Length)
                 {
-                    state = "miss, the cache file does not match its index";
-                    return null;
+                    throw new InvalidDataException("XML and index differ");
                 }
                 result.Document = document;
                 readSeconds = watch.Elapsed.TotalSeconds;
@@ -294,6 +340,7 @@ namespace RimWorldLoadingOptimizer
             }
             catch (Exception e)
             {
+                TryDelete();
                 state = $"miss, the cache could not be read ({e.GetType().Name}: {e.Message})";
                 return null;
             }
@@ -354,16 +401,6 @@ namespace RimWorldLoadingOptimizer
             return asset;
         }
 
-        public static void MissileGirlOff()
-        {
-            if (!WillHit())
-            {
-                return;
-            }
-            new Harmony(MissileGirlHarmonyId).UnpatchAll(MissileGirlHarmonyId);
-            RLOLog.Detail("XML cache: Missile Girl's XML caching stays off for this start, RimWorld Loading Optimizer's XML cache is used instead");
-        }
-
         public static bool LoadModXmlPrefix(ref List<LoadableXmlAsset> __result)
         {
             if (!armed)
@@ -375,6 +412,17 @@ namespace RimWorldLoadingOptimizer
                 return true;
             }
             armed = false;
+            // Gagarin can install after our constructor. Never detach another owner's hooks.
+            var load = AccessTools.Method(typeof(LoadedModManager), nameof(LoadedModManager.LoadModXML));
+            var other = Harmony.GetPatchInfo(load)?.Owners.Contains(MissileGirlHarmonyId) == true ? "Missile Girl" : XmlDocumentEditors.Owner();
+            if (other != null)
+            {
+                state = $"{other} owns XML loading or changes the document";
+                cached = null;
+                patchFiles = null;
+                loadedOnce = true;
+                return true;
+            }
             var watch = Stopwatch.StartNew();
             try
             {
@@ -385,8 +433,17 @@ namespace RimWorldLoadingOptimizer
             {
                 hit = null;
             }
+            finally
+            {
+                // A completed Task retains its result, including the entire XML document.
+                cached = null;
+            }
             waitSeconds = watch.Elapsed.TotalSeconds;
             if (hit == null)
+            {
+                return true;
+            }
+            if (DevSwitches.Verify)
             {
                 return true;
             }
@@ -427,7 +484,7 @@ namespace RimWorldLoadingOptimizer
 
         public static void ApplyPatchesPostfix(XmlDocument xmlDoc, Dictionary<XmlNode, LoadableXmlAsset> assetlookup, bool __runOriginal)
         {
-            if (loadedOnce)
+            if (fingerprint == null || loadedOnce)
             {
                 pendingOwners = null;
                 pendingAssets = null;
@@ -440,12 +497,47 @@ namespace RimWorldLoadingOptimizer
             }
             if (!__runOriginal)
             {
+                hit = null;
                 state = "miss; not cached, another mod skipped the patching phase, so this XML was not patched on this start";
+                return;
+            }
+            if (foreignOperation)
+            {
+                state = "custom patch operations can depend on external state";
+                hit = null;
+                TryDelete();
                 return;
             }
             var watch = Stopwatch.StartNew();
             try
             {
+                if (hit != null)
+                {
+                    bool same = hit.Document.OuterXml == xmlDoc.OuterXml;
+                    var ordinal = 0;
+                    for (var child = xmlDoc.DocumentElement.FirstChild; same && child != null; child = child.NextSibling)
+                    {
+                        assetlookup.TryGetValue(child, out var actual);
+                        var owner = hit.Owners[ordinal++];
+                        var expected = owner < 0 ? null : hit.Assets[owner];
+                        same = actual?.mod == expected?.mod && actual?.name == expected?.name &&
+                            actual?.fullFolderPath == expected?.fullFolderPath;
+                    }
+                    hit = null;
+                    if (!same)
+                    {
+                        TryDelete();
+                        File.WriteAllText(SkipPath, fingerprint.Result);
+                        RLOLog.Warning("XML cache verification mismatch, using the game's XML");
+                        return;
+                    }
+                    RLOLog.Detail("XML cache verification matched the game's XML");
+                }
+                if (fingerprint.IsFaulted || fingerprint.IsCanceled)
+                {
+                    state = "miss, input files could not be fingerprinted";
+                    return;
+                }
                 if (File.Exists(SkipPath) && File.ReadAllText(SkipPath) == fingerprint.Result)
                 {
                     state = "miss; not cached, on this mod list patch operations run after the patching phase and the cache cannot repeat them";
@@ -476,9 +568,13 @@ namespace RimWorldLoadingOptimizer
                 var settings = new XmlWriterSettings { Indent = false, OmitXmlDeclaration = true, CheckCharacters = false, NewLineHandling = NewLineHandling.Entitize, Encoding = new UTF8Encoding(false) };
                 var temp = XmlPath + ".tmp";
                 using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
-                using (var writer = XmlWriter.Create(stream, settings))
+                using (var hash = SHA256.Create())
+                using (var checkedStream = new CryptoStream(stream, hash, CryptoStreamMode.Write))
                 {
-                    xmlDoc.Save(writer);
+                    using (var writer = XmlWriter.Create(checkedStream, settings))
+                        xmlDoc.Save(writer);
+                    checkedStream.FlushFinalBlock();
+                    pendingDigest = Convert.ToHexString(hash.Hash);
                 }
                 File.Move(temp, XmlPath, true);
                 pendingAssets = assets;
@@ -495,6 +591,10 @@ namespace RimWorldLoadingOptimizer
 
         public static void OperationApplyPrefix(PatchOperation __instance)
         {
+            if (__instance.GetType().Assembly != typeof(PatchOperation).Assembly)
+            {
+                foreignOperation = true;
+            }
             if (watchingLateOperations)
             {
                 LateOperation(__instance);
@@ -537,6 +637,7 @@ namespace RimWorldLoadingOptimizer
             {
                 mod.ClearPatchesCache();
             }
+            RLOLog.Message($"{Feature}: this start uses the patched XML of an earlier start. Errors about patches that failed or Defs files that are broken were only shown in that start.");
             return false;
         }
 
@@ -583,7 +684,10 @@ namespace RimWorldLoadingOptimizer
                     sb.Append("count ").Append(count.Key).Append('\t').Append(count.Value).Append('\n');
                 }
                 sb.Append("patched ").Append(LoadedModManager.PatchedDefsForReading.Count).Append('\n');
-                File.WriteAllText(MetaPath + ".tmp", sb.ToString());
+                sb.Append("xml ").Append(pendingDigest).Append('\n');
+                var body = sb.ToString();
+                var checksum = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body)));
+                File.WriteAllText(MetaPath + ".tmp", body + "checksum " + checksum + "\n");
                 File.Move(MetaPath + ".tmp", MetaPath, true);
                 state = state.StartsWith("miss") ? state + $"; new cache written in {writeSeconds:F2} s" : $"miss; new cache written in {writeSeconds:F2} s";
             }

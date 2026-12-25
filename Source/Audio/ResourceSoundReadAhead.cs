@@ -39,7 +39,7 @@ namespace RimWorldLoadingOptimizer
         private static volatile bool done;
         private static int started, finished, redirected;
         private static long startedAt, listTicks, lastUse, menuAt;
-        private static int clips, folders, listed, ownOpens, otherPaths, compared;
+        private static int clips, folders, songs, listed, ownOpens, otherPaths, compared;
         private static readonly MismatchLog mismatches = new MismatchLog(Feature);
         private static long ownTicks;
         private static Timer idle;
@@ -87,14 +87,14 @@ namespace RimWorldLoadingOptimizer
             load = (Func<string, bool, AudioClip>)originalLoad.CreateDelegate(typeof(Func<string, bool, AudioClip>));
             findFile = (Func<string, string[], bool, string>)find.CreateDelegate(typeof(Func<string, string[], bool, string>));
             enumerate = (Func<string, string[], IEnumerable<string>>)paths.CreateDelegate(typeof(Func<string, string[], IEnumerable<string>>));
-            harmony.Patch(stub, transpiler: new HarmonyMethod(typeof(ResourceSoundReadAhead), nameof(Transpiler)));
+            harmony.InstallPatch(stub, transpiler: new HarmonyMethod(typeof(ResourceSoundReadAhead), nameof(Transpiler)));
             if (redirected != 1)
             {
                 harmony.Unpatch(stub, HarmonyPatchType.Transpiler, harmony.Id);
                 RLOLog.Detail($"{Feature}: the sound load call was not found as expected ({redirected} of 1). This speedup is skipped and the original code runs; nothing is broken.");
                 return;
             }
-            harmony.Patch(preResolve, prefix: new HarmonyMethod(typeof(ResourceSoundReadAhead), nameof(Begin)));
+            harmony.InstallPatch(preResolve, prefix: new HarmonyMethod(typeof(ResourceSoundReadAhead), nameof(Begin)));
             MainMenu.UnpatchAfterStartup(preResolve);
             MainMenu.Then(AtMainMenu);
             StartupPhaseFixes.Reports.Add(Stats);
@@ -162,6 +162,14 @@ namespace RimWorldLoadingOptimizer
                             folders++;
                         }
                     }
+                }
+            }
+            foreach (var song in DefDatabase<SongDef>.AllDefsListForReading)
+            {
+                if (song?.clipPath != null)
+                {
+                    requests.Add((root + song.clipPath, false));
+                    songs++;
                 }
             }
             if (DevSwitches.Verify || check.IsChecking)
@@ -341,10 +349,10 @@ namespace RimWorldLoadingOptimizer
             var q = queue;
             if (q == null)
             {
-                return started == 0 ? $"{Feature}: off" : $"{Feature}: {clips} clip and {folders} folder grains, {listed} files listed, nothing opened ahead";
+                return started == 0 ? $"{Feature}: off" : $"{Feature}: {clips} clip and {folders} folder grains and {songs} songs, {listed} files listed, nothing opened ahead";
             }
             double S(long ticks) => ticks / (double)Stopwatch.Frequency;
-            var text = $"{Feature}: {clips} clip and {folders} folder grains listed {q.Count} files in {S(listTicks):F1} s; {q.Summary("game sounds")}; "
+            var text = $"{Feature}: {clips} clip and {folders} folder grains and {songs} songs listed {q.Count} files in {S(listTicks):F1} s; {q.Summary("game sounds")}; "
                 + $"opened {ownOpens} listed sounds itself in {S(Volatile.Read(ref ownTicks)):F1} s, {otherPaths} sounds outside the list; workers done at {(q.DoneAt == 0 ? "not yet" : $"{S(q.DoneAt - startedAt):F1} s")}";
             if (DevSwitches.Verify)
             {

@@ -27,6 +27,28 @@ namespace RimWorldLoadingOptimizer
                 Attached.Add(created);
                 return created;
             });
+#if RW17
+            if (index.Repeats(xpath, out result))
+            {
+                Repeated++;
+                Hits++;
+                return true;
+            }
+            if (!TryIndexed(doc, index, xpath, out result) && !TryWide(doc, index, xpath, out result))
+            {
+                CountFallback(missed);
+                return false;
+            }
+            index.Keep(xpath, result);
+            return true;
+        }
+
+        internal static int Repeated;
+
+        private static bool TryIndexed(XmlDocument doc, DefIndex index, string xpath, out XmlNodeList result)
+        {
+            result = null;
+#endif
             if (RootPath.IsMatch(xpath))
             {
                 var root = doc.DocumentElement;
@@ -62,6 +84,12 @@ namespace RimWorldLoadingOptimizer
             {
                 return TryByTag(index, xpath, original, out result);
             }
+#if RW17
+            if (preds.Length > 0 && !preds.Substring(1, preds.Length - 2).Split("][").All(p => NotNumeric(p.Trim())))
+            {
+                return TryByTag(index, xpath, original, out result);
+            }
+#endif
             var keys = match.Groups["k"].Captures.Cast<Capture>().Select(c => c.Value).ToList();
             var values = match.Groups["v"].Captures.Cast<Capture>().Select(c => c.Value.Substring(1, c.Value.Length - 2)).ToList();
             var defs = index.Find(match.Groups["tag"].Value, keys, values);
@@ -86,6 +114,18 @@ namespace RimWorldLoadingOptimizer
                 result = new NodeList(defs.Cast<XmlNode>().ToList());
                 return true;
             }
+#if RW17
+            var all = new List<XmlNode>();
+            if (defs.Count != 0)
+            {
+                StartupSelectors.Append(defs, preds, rest, all);
+            }
+            else if (!StartupSelectors.Understands(doc, preds, rest))
+            {
+                Fallback("(not a valid XPath) " + xpath);
+                return false;
+            }
+#else
             var selector = "self::node()" + preds + (rest != null ? "/" + rest : "");
             if (defs.Count == 1)
             {
@@ -97,6 +137,7 @@ namespace RimWorldLoadingOptimizer
             {
                 all.AddRange(def.SelectNodes(selector).Cast<XmlNode>());
             }
+#endif
             result = new NodeList(all);
             return true;
         }
@@ -169,6 +210,15 @@ namespace RimWorldLoadingOptimizer
             return index.OnlyAtRoot(name.Value) ? "/Defs/" + xpath.Substring(2) : null;
         }
 
+#if RW17
+        // Only a leading, mandatory equality can limit the candidate set. Even
+        // a nested "or" conservatively falls back to the full query.
+        private static readonly Regex LeadingKey = new Regex(
+            @"^\[(?<key>defName|@Name|@ParentName)\s*=\s*(?<literal>""[^""]*""|'[^']*')\s+and\s+",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        internal static int IndexedConjunctions, DocumentScans;
+#endif
+
         private static bool TryByTag(DefIndex index, string xpath, string original, out XmlNodeList result)
         {
             result = null;
@@ -235,7 +285,36 @@ namespace RimWorldLoadingOptimizer
                     return false;
                 }
             }
+#if RW17
+            List<XmlElement> defs;
+            var filters = preds.ToString();
+            var leading = tag != "*" && filters.Length != 0 ? LeadingKey.Match(filters) : null;
+            if (leading != null && leading.Success && !filters.AsSpan(leading.Length).Contains("or", StringComparison.Ordinal))
+            {
+                var literal = leading.Groups["literal"].Value;
+                defs = index.Find(tag, new List<string> { leading.Groups["key"].Value },
+                    new List<string> { literal.Substring(1, literal.Length - 2) });
+                IndexedConjunctions++;
+            }
+            else if ((filters.Length != 0 || rest != null) && !StartupSelectors.IsDirect(filters, rest) && index.PreferDocumentScan(tag))
+            {
+                if (TryWide(index.Document, index, original, out result))
+                {
+                    return true;
+                }
+                // Use the unmodified query, including whitespace and absolute paths.
+                result = index.SelectOriginal(original);
+                DocumentScans++;
+                Hits++;
+                return true;
+            }
+            else
+            {
+                defs = index.ByTag(tag);
+            }
+#else
             var defs = index.ByTag(tag);
+#endif
             if (defs == null)
             {
                 Fallback("(index unavailable) " + original);
@@ -250,6 +329,9 @@ namespace RimWorldLoadingOptimizer
             {
                 try
                 {
+#if RW17
+                    StartupSelectors.Append(defs, filters, rest, all);
+#else
                     var expression = XPathExpression.Compile("self::node()" + preds + (rest != null ? "/" + rest : ""));
                     foreach (var def in defs)
                     {
@@ -259,6 +341,7 @@ namespace RimWorldLoadingOptimizer
                             all.Add(((IHasXmlNode)iterator.Current).GetNode());
                         }
                     }
+#endif
                 }
                 catch (Exception)
                 {
@@ -388,7 +471,15 @@ namespace RimWorldLoadingOptimizer
             return -1;
         }
 
+#if RW17
+        private static string missed;
+
+        private static void Fallback(string xpath) => missed = xpath;
+
+        private static void CountFallback(string xpath)
+#else
         private static void Fallback(string xpath)
+#endif
         {
             Fallbacks++;
             if (FallbackShapes.Count > 2000)

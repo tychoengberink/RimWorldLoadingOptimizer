@@ -17,6 +17,10 @@ namespace RimWorldLoadingOptimizer
         private static long calls, resumed, steps, savedSteps;
         private static readonly MismatchLog mismatches = new MismatchLog("think key");
 
+#if RW17
+        public static void Trim() => assignedKeys?.TrimExcess();
+
+#endif
         public static void Install(Harmony harmony)
         {
             var assign = AccessTools.Method(typeof(ThinkTreeKeyAssigner), nameof(ThinkTreeKeyAssigner.AssignSingleKey));
@@ -31,9 +35,9 @@ namespace RimWorldLoadingOptimizer
             assignedKeys = (HashSet<int>)AccessTools.Field(typeof(ThinkTreeKeyAssigner), "assignedKeys").GetValue(null);
             setKey = AccessTools.MethodDelegate<Action<ThinkNode, int>>(AccessTools.Method(typeof(ThinkNode), "SetUniqueSaveKey"));
             guard = new Fingerprint.Guard(assign, next);
-            harmony.Patch(assign, prefix: new HarmonyMethod(typeof(ThinkKeys), nameof(AssignSingleKeyPrefix)),
+            harmony.InstallPatch(assign, prefix: new HarmonyMethod(typeof(ThinkKeys), nameof(AssignSingleKeyPrefix)),
                 postfix: new HarmonyMethod(typeof(ThinkKeys), nameof(AssignSingleKeyPostfix)));
-            harmony.Patch(AccessTools.Method(typeof(ThinkTreeKeyAssigner), nameof(ThinkTreeKeyAssigner.Reset)), postfix: new HarmonyMethod(typeof(ThinkKeys), nameof(ResetPostfix)));
+            harmony.InstallPatch(AccessTools.Method(typeof(ThinkTreeKeyAssigner), nameof(ThinkTreeKeyAssigner.Reset)), postfix: new HarmonyMethod(typeof(ThinkKeys), nameof(ResetPostfix)));
             installed = true;
         }
 

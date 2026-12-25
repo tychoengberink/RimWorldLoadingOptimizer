@@ -34,9 +34,9 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
 #endif
-            harmony.Patch(target, postfix: new HarmonyMethod(typeof(AudioStreaming), nameof(Postfix)));
+            harmony.InstallPatch(target, postfix: new HarmonyMethod(typeof(AudioStreaming), nameof(Postfix)));
             var sleep = AccessTools.Method(typeof(Thread), nameof(Thread.Sleep), new[] { typeof(int) });
-            harmony.Patch(sleep, prefix: new HarmonyMethod(typeof(AudioStreaming), nameof(SleepPrefix)));
+            harmony.InstallPatch(sleep, prefix: new HarmonyMethod(typeof(AudioStreaming), nameof(SleepPrefix)));
             MainMenu.UnpatchAfterStartup(sleep);
         }
 

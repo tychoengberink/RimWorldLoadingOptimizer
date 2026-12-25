@@ -51,12 +51,16 @@ namespace RimWorldLoadingOptimizer
                 RLOLog.Detail($"atlas cache miss report: the game's atlas fields changed ({e.Message}); report skipped");
                 return;
             }
-            harmony.Patch(bake, postfix: new HarmonyMethod(typeof(AtlasMisses), nameof(BakePostfix)));
+            harmony.InstallPatch(bake, postfix: new HarmonyMethod(typeof(AtlasMisses), nameof(BakePostfix)));
             StartupPhaseFixes.Reports.Add(Stats);
         }
 
-        public static void BakePostfix(StaticTextureAtlas __instance)
+        public static void BakePostfix(StaticTextureAtlas __instance, bool __runOriginal)
         {
+            if (!__runOriginal)
+            {
+                return;
+            }
             try
             {
                 pages.Add(Describe(__instance));

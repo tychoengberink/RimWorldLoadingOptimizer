@@ -35,8 +35,8 @@ namespace RimWorldLoadingOptimizer
                 return;
             }
             skipFrames = AccessTools.FieldRefAccess<int>(loader, "skipFrames");
-            harmony.Patch(budget, postfix: new HarmonyMethod(typeof(EarlyLoadBoost), nameof(BudgetPostfix)));
-            harmony.Patch(update, prefix: new HarmonyMethod(typeof(EarlyLoadBoost), nameof(UpdatePrefix)));
+            harmony.InstallPatch(budget, postfix: new HarmonyMethod(typeof(EarlyLoadBoost), nameof(BudgetPostfix)));
+            harmony.InstallPatch(update, prefix: new HarmonyMethod(typeof(EarlyLoadBoost), nameof(UpdatePrefix)));
         }
 
         private static bool CountsDown(List<CodeInstruction> code, FieldInfo field)

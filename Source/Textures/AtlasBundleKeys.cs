@@ -35,8 +35,8 @@ namespace RimWorldLoadingOptimizer
                 VersionCheck.Skip(Feature, "a method or field it needs no longer exists");
                 return;
             }
-            harmony.Patch(materialize, postfix: new HarmonyMethod(typeof(AtlasBundleKeys), nameof(MaterializePostfix)));
-            harmony.Patch(stamp, prefix: new HarmonyMethod(typeof(AtlasBundleKeys), nameof(StampPrefix)) { priority = Priority.High });
+            harmony.InstallPatch(materialize, postfix: new HarmonyMethod(typeof(AtlasBundleKeys), nameof(MaterializePostfix)));
+            harmony.InstallPatch(stamp, prefix: new HarmonyMethod(typeof(AtlasBundleKeys), nameof(StampPrefix)) { priority = Priority.High });
             MainMenu.UnpatchAfterStartup(stamp);
             StartupPhaseFixes.Reports.Add(Stats);
         }
