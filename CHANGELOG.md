@@ -36,6 +36,7 @@ Everything in this version is for RimWorld 1.7. On RimWorld 1.6 nothing changes 
 - Load cached atlas pages at the main menu: atlas pages are only used to draw maps. When the last start loaded the same pages from the game's cache, the main menu shows first and the pages load there, one per frame, or all at once when a game starts sooner. Own setting.
 - Songs from mods are read ahead like other sounds (0.3 s to 0.02 s on the large list).
 - Several short loading steps run in one frame instead of one frame each.
+- Background JIT profile: a damaged profile file could crash the game at every start. Profiles now have a checksum, and a profile that is damaged or was in use during a crash is recorded again.
 
 ### Support for other mods, off by default
 - UI Rethemed - Loading Screen, Psycast Synergies and Performance Optimizer: work that is not needed before the main menu (loading screen pictures, an HTML field manual, a scan of all mod code) now runs at the main menu.

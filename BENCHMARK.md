@@ -189,7 +189,7 @@ All builds accelerated the same 67 methods. A run of the last build with `RLO_VE
 
 ## 6.0.0: 1.7 loading and memory, 25 December 2026
 
-RimWorld 1.7.5041, 1,579 mods, Apple M5 Pro, 24 GB, macOS 27.2.1. One start per row, with a separate copy of the game that has all mods in its own `Mods` folder. Steam was closed and the display was off. Every row is a second or later start with that DLL, so caches were filled. "Memory" is the physical footprint that macOS reports 25 s after the main menu; "highest" is the footprint's peak over the whole start.
+RimWorld 1.7.5041, 1,579 mods, Apple M5 Pro, 24 GB, macOS 27.2.1. One start per row, with a separate copy of the game that has all mods in its own `Mods` folder. Steam was closed and the display was off. The startup report and the extra support for sixteen other mods (off by default) were switched on in Mod Settings. Every row is a second or later start with that DLL, so caches were filled. "Memory" is the physical footprint that macOS reports 25 s after the main menu; "highest" is the footprint's peak over the whole start.
 
 | Start | Main menu | GC pauses | Memory | Highest | Error lines |
 |---|---:|---:|---:|---:|---:|
@@ -225,4 +225,19 @@ A new save folder, so the game had to convert every texture for its own texture 
   - The map, buildings and colonists look the same. Grass, walking colonists and the angle of loose rocks differ, and differ just as much between two starts with every speedup off.
 - 18 ways in which mods change textures after the main menu (copy, partial copy, change pixels, raw data, compress, PNG, release, mipmaps) give the same picture with the speedups on and off. One difference: `isReadable` can stay true after `Apply(…, true)`.
 
-Windows and Linux have not been tested with this build.
+- The .NET runtime's background compiler aborted the game when one of its profile files (`startup-*.jitprofile`) had flipped bits, and did so again at the next start. The release build checks these files first; see the changelog.
+
+### Windows
+
+RimWorld 1.7.5041 through Steam, 1,580 mods, AMD Ryzen 7 5800X3D, 32 GB, GeForce RTX 5080, Windows 11. One start per row. The extra support for other mods was off, unlike in the Mac table. Times and memory as logged by the mod itself.
+
+| Start | Main menu | GC pauses | Memory | Highest |
+|---|---:|---:|---:|---:|
+| 6.0.0 with the start file (server GC, 4 heaps) | 97.2 s | 12.0 s | 6.3 GB | 15.7 GB |
+| 6.0.0 without the start file | 125.6 s | 23.8 s | 5.6 GB | 14.6 GB |
+| 6.0.0, every speedup off (`RLO_ALL_OFF=1`) | 328.8 s | not noted | 7.1 GB | 17.3 GB |
+| 6.0.0, first start | 228.4 s | not noted | 10.9 GB | 20.6 GB |
+
+The start with the start file used a slightly later test build than the other rows. Other starts without the start file took 135.9 and 141.6 s. With the start file, the log has the same 83 kinds of error as with every speedup off. With only the official expansions the menu appears after 10.0 s with the start file and 10.2 s without.
+
+Linux has not been tested with this build.

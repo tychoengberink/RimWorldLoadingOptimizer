@@ -29,6 +29,23 @@ try
     PatchJournalCases.Run(Check, root);
     Check(ModClassProgress.Needed(6, new[] { 1, 1, 4, 2, -1 }).SequenceEqual(new[] { 0, 2, 4, 4, 4, 4 }),
         "mod classes: a mod waits for its own last class and for every mod before it");
+    var profile = Path.Combine(root, "startup-1-0.jitprofile");
+    bool Replayed(Action before)
+    {
+        File.WriteAllText(profile, "recorded");
+        ProfileSeal.Close(profile, DateTime.UtcNow.AddMinutes(-1));
+        before();
+        return ProfileSeal.Open(profile) && File.Exists(profile);
+    }
+    Check(Replayed(() => { }) && ProfileSeal.Open(profile) && !File.Exists(profile), "JIT profile: replayed once after a finished recording, thrown away when the replay never finished");
+    Check(!Replayed(() => File.WriteAllText(profile, "recordee")) && !Replayed(() => File.Delete(profile + ".sha256")) && !Replayed(() => File.WriteAllText(profile + ".sha256", "")),
+        "JIT profile: a damaged or unsealed file is never replayed");
+    File.WriteAllText(profile, "recorded");
+    ProfileSeal.Close(profile, DateTime.UtcNow.AddMinutes(1));
+    Check(!File.Exists(profile + ".sha256"), "JIT profile: a file from an earlier start is not sealed again");
+    Directory.CreateDirectory(profile + ".sha256");
+    Check(!ProfileSeal.Open(profile), "JIT profile: not used when its seal cannot be removed");
+    Directory.Delete(profile + ".sha256");
     var tiering = new byte[64];
     foreach (var (at, number) in new[] { (12, 30), (16, 4000), (20, 100), (24, 0), (28, 0x101), (32, 13) })
     {

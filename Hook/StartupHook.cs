@@ -20,8 +20,10 @@ internal static class StartupHook
             }
             if (Environment.GetEnvironmentVariable("RLO_HOOK_JIT_PROFILE") != "0")
             {
-                ProfileOptimization.SetProfileRoot(Path.GetDirectoryName(typeof(StartupHook).Assembly.Location));
-                ProfileOptimization.StartProfile("startup-0-0.jitprofile");
+                const string profile = "startup-0-0.jitprofile";
+                var folder = Path.GetDirectoryName(typeof(StartupHook).Assembly.Location);
+                ProfileOptimization.SetProfileRoot(folder);
+                ProfileOptimization.StartProfile(RimWorldLoadingOptimizer.ProfileSeal.Open(Path.Combine(folder, profile)) ? profile : null);
             }
             new Thread(Run) { IsBackground = true, Name = "RLO startup hook" }.Start();
         }

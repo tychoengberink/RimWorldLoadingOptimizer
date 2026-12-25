@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Source/Core/ListVersion.cs" />
+    <Compile Include="../Source/Harmony/ProfileSeal.cs" />
     <Compile Include="../Source/Defs/FacilityScan.cs" />
     <Compile Include="../Source/Defs/HospitalityCandidates.cs" />
     <Compile Include="../Source/ModSupport/StatTemplateReader.cs" />
