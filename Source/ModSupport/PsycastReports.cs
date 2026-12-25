@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Verse;
@@ -11,7 +10,7 @@ namespace RimWorldLoadingOptimizer
 {
     public static class PsycastReports
     {
-        public const string Feature = "Psycast Synergies reports at the main menu";
+        public const string Feature = "Psycast Synergies field manual at the main menu";
         private static readonly Queue<Action> postponed = new Queue<Action>();
         private static bool writing;
         private static long ticks;
@@ -19,22 +18,18 @@ namespace RimWorldLoadingOptimizer
 
         public static void Install(Harmony harmony)
         {
-            var writers = new[] { "PsycastSynergies.SkillReport", "PsycastSynergies.ManualReport" }
-                .Select(name => AccessTools.TypeByName(name)).Where(type => type != null)
-                .Select(type => AccessTools.DeclaredMethod(type, "Generate", Type.EmptyTypes)).ToList();
-            if (writers.Count == 0)
+            var type = AccessTools.TypeByName("PsycastSynergies.ManualReport");
+            if (type == null)
             {
                 return;
             }
-            if (writers.Any(w => w == null || !w.IsStatic || w.ReturnType != typeof(void)))
+            var writer = AccessTools.DeclaredMethod(type, "Generate", Type.EmptyTypes);
+            if (writer == null || !writer.IsStatic || writer.ReturnType != typeof(void))
             {
                 VersionCheck.Skip(Feature, "a method it needs no longer exists");
                 return;
             }
-            foreach (var writer in writers)
-            {
-                harmony.InstallPatch(writer, prefix: new HarmonyMethod(typeof(PsycastReports), nameof(Prefix)) { priority = Priority.First });
-            }
+            harmony.InstallPatch(writer, prefix: new HarmonyMethod(typeof(PsycastReports), nameof(Prefix)) { priority = Priority.First });
             MainMenu.Then(() => MainMenu.Frame += WriteNext);
             MainMenu.GameStarting += AfterLoad;
         }

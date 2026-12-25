@@ -38,7 +38,7 @@ Everything in this version is for RimWorld 1.7. On RimWorld 1.6 nothing changes 
 - Several short loading steps run in one frame instead of one frame each.
 
 ### Support for other mods, off by default
-- UI Rethemed - Loading Screen, Psycast Synergies and Performance Optimizer: work that is not needed before the main menu (loading screen pictures, HTML reports, a scan of all mod code) now runs at the main menu.
+- UI Rethemed - Loading Screen, Psycast Synergies and Performance Optimizer: work that is not needed before the main menu (loading screen pictures, an HTML field manual, a scan of all mod code) now runs at the main menu.
 - Vehicle Framework: pattern textures are made at the main menu, one pattern per frame, or earlier when a vehicle uses the pattern. This replaces decoding each texture once instead of six times.
 - Giddy-Up 2: its saved draw offsets are checked against the textures on a background thread.
 

@@ -146,7 +146,7 @@ Each of these targets one mod, can be switched on separately in Mod Settings, an
 | Children Wear Anything, Vehicle Framework, AV Mechanoid Skins | Route their texture lookups through RimWorld Loading Optimizer's texture index |
 | Vehicle Framework (1.7) | Its pattern textures are made at the main menu, one pattern per frame, or earlier when a vehicle uses the pattern |
 | UI Rethemed - Loading Screen (1.7) | Paints the pictures of its in-game loading screen at the main menu instead of while the game starts |
-| Psycast Synergies (1.7) | Writes its field manual and skill report at the main menu instead of while the game starts |
+| Psycast Synergies (1.7) | Writes its field manual at the main menu instead of while the game starts |
 | Performance Optimizer (1.7) | Its scan of the code of every mod starts at the main menu instead of next to the rest of the loading |
 | CombatAI | Faster label scan, and its label patches are applied on the main thread |
 | Loading Progress | Installs the support above before Loading Progress runs the static constructors |
