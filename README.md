@@ -12,7 +12,7 @@ The 5.3 verification runs on RimWorld 1.7 reported zero mismatches for the check
 
 ## Benchmarks
 
-Version 6.0.0 reaches the main menu in 33 s with 1,579 mods on RimWorld 1.7, where 5.5.0 needs 91 s and every speedup off 202 s (Mac, Apple M5 Pro; with the extra support for sixteen other mods switched on in Mod Settings; it is off by default). See [the start file](#faster-from-the-first-second-the-start-file-17-large-mod-lists) for that table. On a Windows PC (Ryzen 7 5800X3D, 32 GB) with 1,580 mods it takes 97 s, against 329 s with every speedup off. The tables below are from 5.5.0.
+Version 6.0.0 reaches the main menu in 33 s with 1,579 mods on RimWorld 1.7, where 5.5.0 needs 91 s and every speedup off 202 s (Mac, Apple M5 Pro; with the extra support for fifteen other mods switched on in Mod Settings; it is off by default). See [the start file](#faster-from-the-first-second-the-start-file-17-large-mod-lists) for that table. On a Windows PC (Ryzen 7 5800X3D, 32 GB) with 1,580 mods it takes 76 s, against 329 s with every speedup off. The tables below are from 5.5.0.
 
 "Off" = 5.5.0 with every speedup switched off (`RLO_ALL_OFF=1`); the mod stays loaded for the measurement and the log reports. "On" = 5.5.0 with its support for seven other mods (Vehicle Framework, Missile Girl, Giddy-Up 2, Worksites Expanded, TD Find Lib, Cherry Picker, Alien Worlds Framework) and the startup report switched on, and everything else at its default. Warm = Missile Girl's XML cache was used (a normal start); cold = it was not (first start after a mod or mod-list change). Loading Progress, Missile Girl and Performance Optimizer were active in every start.
 

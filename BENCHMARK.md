@@ -189,7 +189,7 @@ All builds accelerated the same 67 methods. A run of the last build with `RLO_VE
 
 ## 6.0.0: 1.7 loading and memory, 25 December 2026
 
-RimWorld 1.7.5041, 1,579 mods, Apple M5 Pro, 24 GB, macOS 27.2.1. One start per row, with a separate copy of the game that has all mods in its own `Mods` folder. Steam was closed and the display was off. The startup report and the extra support for sixteen other mods (off by default) were switched on in Mod Settings. Every row is a second or later start with that DLL, so caches were filled. "Memory" is the physical footprint that macOS reports 25 s after the main menu; "highest" is the footprint's peak over the whole start.
+RimWorld 1.7.5041, 1,579 mods, Apple M5 Pro, 24 GB, macOS 27.2.1. One start per row, with a separate copy of the game that has all mods in its own `Mods` folder. Steam was closed and the display was off. The startup report and the extra support for fifteen other mods (off by default) were switched on in Mod Settings. Every row is a second or later start with that DLL, so caches were filled. "Memory" is the physical footprint that macOS reports 25 s after the main menu; "highest" is the footprint's peak over the whole start.
 
 | Start | Main menu | GC pauses | Memory | Highest | Error lines |
 |---|---:|---:|---:|---:|---:|
@@ -229,15 +229,17 @@ A new save folder, so the game had to convert every texture for its own texture 
 
 ### Windows
 
-RimWorld 1.7.5041 through Steam, 1,580 mods, AMD Ryzen 7 5800X3D, 32 GB, GeForce RTX 5080, Windows 11. One start per row. The extra support for other mods was off, unlike in the Mac table. Times and memory as logged by the mod itself.
+RimWorld 1.7.5041 through Steam, 1,580 mods, AMD Ryzen 7 5800X3D, 32 GB, GeForce RTX 5080, Windows 11. One start per row. Times and memory as logged by the mod itself.
 
-| Start | Main menu | GC pauses | Memory | Highest |
-|---|---:|---:|---:|---:|
-| 6.0.0 with the start file (server GC, 4 heaps) | 97.2 s | 12.0 s | 6.3 GB | 15.7 GB |
-| 6.0.0 without the start file | 125.6 s | 23.8 s | 5.6 GB | 14.6 GB |
-| 6.0.0, every speedup off (`RLO_ALL_OFF=1`) | 328.8 s | not noted | 7.1 GB | 17.3 GB |
-| 6.0.0, first start | 228.4 s | not noted | 10.9 GB | 20.6 GB |
+| Start | Extra support for other mods | Main menu | GC pauses | Memory | Highest |
+|---|---|---:|---:|---:|---:|
+| 6.0.0 with the start file (server GC, 4 heaps) | 15 mods | 75.5 s | 6.7 s | 6.5 GB | 11.8 GB |
+| 6.0.0 without the start file | 15 mods | 107.3 s | 15.6 s | 8.3 GB | 14.3 GB |
+| 6.0.0 with the start file | off, as installed | 97.2 s | 12.0 s | 6.3 GB | 15.7 GB |
+| 6.0.0 without the start file | off, as installed | 125.6 s | 23.8 s | 5.6 GB | 14.6 GB |
+| 6.0.0, every speedup off (`RLO_ALL_OFF=1`) | off | 328.8 s | 27.6 s | 7.1 GB | 17.3 GB |
+| 6.0.0, first start | off, as installed | 228.4 s | 17.3 s | 10.9 GB | 20.6 GB |
 
-The start with the start file used a slightly later test build than the other rows. Other starts without the start file took 135.9 and 141.6 s. With the start file, the log has the same 83 kinds of error as with every speedup off. With only the official expansions the menu appears after 10.0 s with the start file and 10.2 s without.
+The 107.3 s start was also the first with the extra support switched on, so it still had to fill caches. The rows come from two test builds of the same day. Other starts without the start file and without the extra support took 135.9 and 141.6 s. Both rows with the start file log the same 83 kinds of error as the row with every speedup off. With only the official expansions the menu appears after 10.0 s with the start file and 10.2 s without.
 
 Linux has not been tested with this build.
